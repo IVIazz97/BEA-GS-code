@@ -17,7 +17,8 @@ from utils.graphics_utils import getWorld2View2, getProjectionMatrix
 class Camera(nn.Module):
     def __init__(self, colmap_id, R, T, FoVx, FoVy, image, gt_alpha_mask,
                  image_name, uid,
-                 trans=np.array([0.0, 0.0, 0.0]), scale=1.0, data_device = "cuda"
+                 trans=np.array([0.0, 0.0, 0.0]), scale=1.0, data_device = "cuda",
+                 colmap_width=None, colmap_height=None
                  ):
         super(Camera, self).__init__()
 
@@ -28,6 +29,8 @@ class Camera(nn.Module):
         self.FoVx = FoVx
         self.FoVy = FoVy
         self.image_name = image_name
+        self.colmap_width = colmap_width    # size of the original image, before any downscaling
+        self.colmap_height = colmap_height
 
         try:
             self.data_device = torch.device(data_device)

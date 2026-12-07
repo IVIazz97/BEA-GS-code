@@ -54,12 +54,14 @@ class ModelParams(ParamGroup):
         self._white_background = False
         self.data_device = "cuda"
         self.eval = False
+        self.test_list = ""  # held-out views: a text file with names, or a folder of .npy files named after them
         self.render_items = ['RGB', 'Alpha', 'Normal', 'Depth', 'Edge', 'Curvature']
         super().__init__(parser, "Loading Parameters", sentinel)
 
     def extract(self, args):
         g = super().extract(args)
         g.source_path = os.path.abspath(g.source_path)
+        g.test_list = os.path.abspath(g.test_list) if g.test_list else ""
         return g
 
 class PipelineParams(ParamGroup):
