@@ -28,6 +28,18 @@
 	AT_ASSERTM(x.type().is_cuda(), #x " must be a CUDA tensor")
 	// AT_ASSERTM(x.is_contiguous(), #x " must be contiguous")
 
+static void checkLabels(const torch::Tensor& pixel_labels, const torch::Tensor& gaussian_labels, int P, int H, int W)
+{
+	CHECK_INPUT(pixel_labels);
+	CHECK_INPUT(gaussian_labels);
+	if (pixel_labels.scalar_type() != torch::kInt32 || gaussian_labels.scalar_type() != torch::kInt32)
+		AT_ERROR("labels must be int32 tensors");
+	if (pixel_labels.ndimension() != 2 || pixel_labels.size(0) != H || pixel_labels.size(1) != W)
+		AT_ERROR("pixel_labels must have dimensions (image_height, image_width)");
+	if (gaussian_labels.ndimension() != 1 || gaussian_labels.size(0) != P)
+		AT_ERROR("gaussian_labels must have dimensions (num_points)");
+}
+
 std::function<char*(size_t N)> resizeFunctional(torch::Tensor& t) {
 	auto lambda = [&t](size_t N) {
 		t.resize_({(long long)N});
@@ -56,6 +68,8 @@ RasterizeGaussiansCUDA(
 	const int degree,
 	const torch::Tensor& campos,
 	const bool prefiltered,
+	const torch::Tensor& pixel_labels,
+	const torch::Tensor& gaussian_labels,
 	const bool debug)
 {
   if (means3D.ndimension() != 2 || means3D.size(1) != 3) {
@@ -79,11 +93,23 @@ RasterizeGaussiansCUDA(
   CHECK_INPUT(sh);
   CHECK_INPUT(campos);
 
+  // Labels are optional: both tensors are empty, or (H, W) and (P) int32 on the GPU.
+  const bool use_labels = pixel_labels.numel() != 0;
+  torch::Tensor pixel_labels_c, gaussian_labels_c;
+  if (use_labels)
+  {
+	checkLabels(pixel_labels, gaussian_labels, P, H, W);
+	pixel_labels_c = pixel_labels.contiguous();
+	gaussian_labels_c = gaussian_labels.contiguous();
+  }
+  const int* pixel_labels_ptr = use_labels ? pixel_labels_c.data_ptr<int>() : nullptr;
+  const int* gaussian_labels_ptr = use_labels ? gaussian_labels_c.data_ptr<int>() : nullptr;
+
   auto int_opts = means3D.options().dtype(torch::kInt32);
   auto float_opts = means3D.options().dtype(torch::kFloat32);
 
   torch::Tensor out_color = torch::full({NUM_CHANNELS, H, W}, 0.0, float_opts);
-  torch::Tensor out_others = torch::full({3+3+1, H, W}, 0.0, float_opts);
+  torch::Tensor out_others = torch::full({3+3+1+(use_labels ? 1 : 0), H, W}, 0.0, float_opts);
   torch::Tensor radii = torch::full({P}, 0, means3D.options().dtype(torch::kInt32));
   
   torch::Device device(torch::kCUDA);
@@ -125,6 +151,8 @@ RasterizeGaussiansCUDA(
 		tan_fovx,
 		tan_fovy,
 		prefiltered,
+		pixel_labels_ptr,
+		gaussian_labels_ptr,
 		out_color.contiguous().data<float>(),
 		out_others.contiguous().data<float>(),
 		radii.contiguous().data<int>(),
@@ -156,6 +184,9 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
 	const int R,
 	const torch::Tensor& binningBuffer,
 	const torch::Tensor& imageBuffer,
+	const torch::Tensor& pixel_labels,
+	const torch::Tensor& gaussian_labels,
+	const bool abs_grad,
 	const bool debug) 
 {
 
@@ -177,7 +208,19 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
   const int P = means3D.size(0);
   const int H = dL_dout_color.size(1);
   const int W = dL_dout_color.size(2);
-  
+
+  // Labels are optional: both tensors are empty, or (H, W) and (P) int32 on the GPU.
+  const bool use_labels = pixel_labels.numel() != 0;
+  torch::Tensor pixel_labels_c, gaussian_labels_c;
+  if (use_labels)
+  {
+	checkLabels(pixel_labels, gaussian_labels, P, H, W);
+	pixel_labels_c = pixel_labels.contiguous();
+	gaussian_labels_c = gaussian_labels.contiguous();
+  }
+  const int* pixel_labels_ptr = use_labels ? pixel_labels_c.data_ptr<int>() : nullptr;
+  const int* gaussian_labels_ptr = use_labels ? gaussian_labels_c.data_ptr<int>() : nullptr;
+
   int M = 0;
   if(sh.size(0) != 0)
   {	
@@ -186,6 +229,7 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
 
   torch::Tensor dL_dmeans3D = torch::zeros({P, 3}, means3D.options());
   torch::Tensor dL_dmeans2D = torch::zeros({P, 3}, means3D.options());
+  torch::Tensor dL_dmeans2D_abs = torch::zeros({abs_grad ? P : 0, 2}, means3D.options());
   torch::Tensor dL_dcolors = torch::zeros({P, NUM_CHANNELS}, means3D.options());
   torch::Tensor dL_dnormal = torch::zeros({P, 3}, means3D.options());
   torch::Tensor dL_dopacity = torch::zeros({P, 1}, means3D.options());
@@ -217,7 +261,10 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
 	  reinterpret_cast<char*>(imageBuffer.contiguous().data_ptr()),
 	  dL_dout_color.contiguous().data<float>(),
 	  dL_dout_others.contiguous().data<float>(),
+	  pixel_labels_ptr,
+	  gaussian_labels_ptr,
 	  dL_dmeans2D.contiguous().data<float>(),
+	  abs_grad ? dL_dmeans2D_abs.data_ptr<float>() : nullptr,
 	  dL_dnormal.contiguous().data<float>(),  
 	  dL_dopacity.contiguous().data<float>(),
 	  dL_dcolors.contiguous().data<float>(),

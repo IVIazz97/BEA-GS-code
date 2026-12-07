@@ -64,6 +64,8 @@ namespace FORWARD
 		float* final_T,
 		uint32_t* n_contrib,
 		const float* bg_color,
+		const int* pixel_labels,
+		const int* gaussian_labels,
 		float* out_color,
 		float* out_others);
 }

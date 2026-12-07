@@ -26,6 +26,7 @@
 #define MIDDEPTH_OFFSET 5
 #define DISTORTION_OFFSET 6
 // #define MEDIAN_WEIGHT_OFFSET 7
+#define BOUNDARY_OFFSET 7 // only present when pixel and Gaussian labels are given
 
 // distortion helper macros
 #define BACKFACE_CULL 1

@@ -157,8 +157,11 @@ renderCUDA(
 	const uint32_t* __restrict__ n_contrib,
 	const float* __restrict__ dL_dpixels,
 	const float* __restrict__ dL_depths,
+	const int* __restrict__ pixel_labels,
+	const int* __restrict__ gaussian_labels,
 	float * __restrict__ dL_dtransMat,
 	float3* __restrict__ dL_dmean2D,
+	float2* __restrict__ dL_dmean2D_abs,
 	float* __restrict__ dL_dnormal3D,
 	float* __restrict__ dL_dopacity,
 	float* __restrict__ dL_dcolors)
@@ -188,6 +191,14 @@ renderCUDA(
 	__shared__ float3 collected_Tv[BLOCK_SIZE];
 	__shared__ float3 collected_Tw[BLOCK_SIZE];
 	// __shared__ float collected_depths[BLOCK_SIZE];
+	__shared__ int collected_label[BLOCK_SIZE];
+
+	// Boundary channel: a Gaussian has value 1 where its label differs from the pixel label, else 0.
+	const bool use_labels = pixel_labels != nullptr;
+	const int pixel_label = (use_labels && inside) ? pixel_labels[pix_id] : -1;
+	const float dL_dboundary = pixel_label >= 0 ? dL_depths[BOUNDARY_OFFSET * H * W + pix_id] : 0.0f;
+	float last_mismatch = 0.0f;
+	float accum_boundary_rec = 0.0f;
 
 	// In the forward, we stored the final value for T, the
 	// product of all (1 - alpha) factors. 
@@ -266,6 +277,8 @@ renderCUDA(
 			collected_Tw[block.thread_rank()] = {transMats[9 * coll_id+6], transMats[9 * coll_id+7], transMats[9 * coll_id+8]};
 			for (int i = 0; i < C; i++)
 				collected_colors[i * BLOCK_SIZE + block.thread_rank()] = colors[coll_id * C + i];
+			if (use_labels)
+				collected_label[block.thread_rank()] = gaussian_labels[coll_id];
 				// collected_depths[block.thread_rank()] = depths[coll_id];
 		}
 		block.sync();
@@ -334,6 +347,17 @@ renderCUDA(
 				// Atomic, since this pixel is just one of potentially
 				// many that were affected by this Gaussian.
 				atomicAdd(&(dL_dcolors[global_id * C + ch]), dchannel_dcolor * dL_dchannel);
+			}
+
+			if (pixel_label >= 0)
+			{
+				// One-sided on purpose: a Gaussian with the right label takes part in the compositing but gets
+				// no gradient. Otherwise it would be rewarded for hiding wrong Gaussians behind it.
+				const bool mismatch = collected_label[j] != pixel_label;
+				accum_boundary_rec = last_alpha * last_mismatch + (1.f - last_alpha) * accum_boundary_rec;
+				last_mismatch = mismatch ? 1.0f : 0.0f;
+				if (mismatch)
+					dL_dalpha += (1.0f - accum_boundary_rec) * dL_dboundary;
 			}
 
 			float dL_dz = 0.0f;
@@ -424,6 +448,11 @@ renderCUDA(
 				atomicAdd(&dL_dtransMat[global_id * 9 + 6],  dL_dTw.x);
 				atomicAdd(&dL_dtransMat[global_id * 9 + 7],  dL_dTw.y);
 				atomicAdd(&dL_dtransMat[global_id * 9 + 8],  dL_dTw.z);
+				if (dL_dmean2D_abs != nullptr) {
+					// densification statistic without cancellation between pixels
+					atomicAdd(&dL_dmean2D_abs[global_id].x, fabsf(dL_dTu.z));
+					atomicAdd(&dL_dmean2D_abs[global_id].y, fabsf(dL_dTv.z));
+				}
 			} else {
 				// // Update gradients w.r.t. center of Gaussian 2D mean position
 				const float dG_ddelx = -G * FilterInvSquare * d.x;
@@ -596,6 +625,7 @@ __global__ void preprocessCUDA(
 	float* dL_dcolors,
 	float* dL_dshs,
 	float3* dL_dmean2Ds,
+	const float2* dL_dmean2D_abs,
 	glm::vec3* dL_dmean3Ds,
 	glm::vec2* dL_dscales,
 	glm::vec4* dL_drots)
@@ -625,8 +655,10 @@ __global__ void preprocessCUDA(
 	
 	// hack the gradient here for densitification
 	float depth = transMats[idx * 9 + 8];
-	dL_dmean2Ds[idx].x = dL_dtransMats[idx * 9 + 2] * depth * 0.5 * float(W); // to ndc 
-	dL_dmean2Ds[idx].y = dL_dtransMats[idx * 9 + 5] * depth * 0.5 * float(H); // to ndc
+	const float grad_x = dL_dmean2D_abs != nullptr ? dL_dmean2D_abs[idx].x : dL_dtransMats[idx * 9 + 2];
+	const float grad_y = dL_dmean2D_abs != nullptr ? dL_dmean2D_abs[idx].y : dL_dtransMats[idx * 9 + 5];
+	dL_dmean2Ds[idx].x = grad_x * depth * 0.5 * float(W); // to ndc 
+	dL_dmean2Ds[idx].y = grad_y * depth * 0.5 * float(H); // to ndc
 }
 
 
@@ -646,6 +678,7 @@ void BACKWARD::preprocess(
 	const float tan_fovx, const float tan_fovy,
 	const glm::vec3* campos, 
 	float3* dL_dmean2Ds,
+	const float2* dL_dmean2D_abs,
 	const float* dL_dnormal3Ds,
 	float* dL_dtransMats,
 	float* dL_dcolors,
@@ -676,6 +709,7 @@ void BACKWARD::preprocess(
 		dL_dcolors,
 		dL_dshs,
 		dL_dmean2Ds,
+		dL_dmean2D_abs,
 		dL_dmean3Ds,
 		dL_dscales,
 		dL_drots
@@ -698,8 +732,11 @@ void BACKWARD::render(
 	const uint32_t* n_contrib,
 	const float* dL_dpixels,
 	const float* dL_depths,
+	const int* pixel_labels,
+	const int* gaussian_labels,
 	float * dL_dtransMat,
 	float3* dL_dmean2D,
+	float2* dL_dmean2D_abs,
 	float* dL_dnormal3D,
 	float* dL_dopacity,
 	float* dL_dcolors)
@@ -719,8 +756,11 @@ void BACKWARD::render(
 		n_contrib,
 		dL_dpixels,
 		dL_depths,
+		pixel_labels,
+		gaussian_labels,
 		dL_dtransMat,
 		dL_dmean2D,
+		dL_dmean2D_abs,
 		dL_dnormal3D,
 		dL_dopacity,
 		dL_dcolors

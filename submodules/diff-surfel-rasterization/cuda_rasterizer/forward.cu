@@ -268,6 +268,8 @@ renderCUDA(
 	float* __restrict__ final_T,
 	uint32_t* __restrict__ n_contrib,
 	const float* __restrict__ bg_color,
+	const int* __restrict__ pixel_labels,
+	const int* __restrict__ gaussian_labels,
 	float* __restrict__ out_color,
 	float* __restrict__ out_others)
 {
@@ -297,6 +299,13 @@ renderCUDA(
 	__shared__ float3 collected_Tu[BLOCK_SIZE];
 	__shared__ float3 collected_Tv[BLOCK_SIZE];
 	__shared__ float3 collected_Tw[BLOCK_SIZE];
+	__shared__ int collected_label[BLOCK_SIZE];
+
+	// Object label of this pixel, -1 if it has none. The boundary channel sums the
+	// blending weights of all Gaussians that carry a different label.
+	const bool use_labels = pixel_labels != nullptr;
+	const int pixel_label = (use_labels && inside) ? pixel_labels[pix_id] : -1;
+	float boundary = 0.0f;
 
 	// Initialize helper variables
 	float T = 1.0f;
@@ -337,6 +346,8 @@ renderCUDA(
 			collected_Tu[block.thread_rank()] = {transMats[9 * coll_id+0], transMats[9 * coll_id+1], transMats[9 * coll_id+2]};
 			collected_Tv[block.thread_rank()] = {transMats[9 * coll_id+3], transMats[9 * coll_id+4], transMats[9 * coll_id+5]};
 			collected_Tw[block.thread_rank()] = {transMats[9 * coll_id+6], transMats[9 * coll_id+7], transMats[9 * coll_id+8]};
+			if (use_labels)
+				collected_label[block.thread_rank()] = gaussian_labels[coll_id];
 		}
 		block.sync();
 
@@ -409,6 +420,8 @@ renderCUDA(
 			// Eq. (3) from 3D Gaussian splatting paper.
 			for (int ch = 0; ch < CHANNELS; ch++)
 				C[ch] += features[collected_id[j] * CHANNELS + ch] * w;
+			if (pixel_label >= 0 && collected_label[j] != pixel_label)
+				boundary += w;
 			T = test_T;
 
 			// Keep track of last range entry to update this
@@ -425,6 +438,8 @@ renderCUDA(
 		n_contrib[pix_id] = last_contributor;
 		for (int ch = 0; ch < CHANNELS; ch++)
 			out_color[ch * H * W + pix_id] = C[ch] + T * bg_color[ch];
+		if (use_labels)
+			out_others[pix_id + BOUNDARY_OFFSET * H * W] = boundary;
 
 #if RENDER_AXUTILITY
 		n_contrib[pix_id + H * W] = median_contributor;
@@ -454,6 +469,8 @@ void FORWARD::render(
 	float* final_T,
 	uint32_t* n_contrib,
 	const float* bg_color,
+	const int* pixel_labels,
+	const int* gaussian_labels,
 	float* out_color,
 	float* out_others)
 {
@@ -470,6 +487,8 @@ void FORWARD::render(
 		final_T,
 		n_contrib,
 		bg_color,
+		pixel_labels,
+		gaussian_labels,
 		out_color,
 		out_others);
 }

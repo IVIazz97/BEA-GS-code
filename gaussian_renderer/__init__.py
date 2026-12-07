@@ -16,11 +16,16 @@ from scene.gaussian_model import GaussianModel
 from utils.sh_utils import eval_sh
 from utils.point_utils import depth_to_normal
 
-def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, scaling_modifier = 1.0, override_color = None):
+def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, scaling_modifier = 1.0, override_color = None,
+           pixel_labels = None, gaussian_labels = None, gaussian_mask = None):
     """
     Render the scene. 
     
     Background tensor (bg_color) must be on GPU!
+
+    pixel_labels (H, W) and gaussian_labels (P) are int32 tensors and add the map "boundary" to the result.
+    gaussian_mask (P, bool) renders only the selected Gaussians. The radii and the visibility filter then refer to
+    that subset, so it is meant for evaluation, not for densification.
     """
  
     # Create zero tensor. We will use it to make pytorch return gradients of the 2D (screen-space) means
@@ -48,6 +53,9 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
         prefiltered=False,
         debug=False,
         # pipe.debug
+        pixel_labels=pixel_labels,
+        gaussian_labels=gaussian_labels,
+        abs_grad=pipe.abs_grad,
     )
 
     rasterizer = GaussianRasterizer(raster_settings=raster_settings)
@@ -94,6 +102,13 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
     else:
         colors_precomp = override_color
     
+    if gaussian_mask is not None:
+        if pixel_labels is not None:
+            raise ValueError("the boundary map is only defined for the full set of Gaussians")
+        pick = lambda x: None if x is None else x[gaussian_mask]
+        means3D, means2D, opacity, scales, rotations, cov3D_precomp, shs, colors_precomp = map(
+            pick, (means3D, means2D, opacity, scales, rotations, cov3D_precomp, shs, colors_precomp))
+
     rendered_image, radii, allmap = rasterizer(
         means3D = means3D,
         means2D = means2D,
@@ -154,5 +169,7 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
             'surf_depth': surf_depth,
             'surf_normal': surf_normal,
     })
+    if pixel_labels is not None:
+        rets['boundary'] = allmap[7]
 
     return rets

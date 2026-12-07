@@ -9,7 +9,7 @@
 # For inquiries contact  george.drettakis@inria.fr
 #
 
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 import torch.nn as nn
 import torch
 from . import _C
@@ -40,6 +40,15 @@ def rasterize_gaussians(
         cov3Ds_precomp,
         raster_settings,
     )
+
+def _label_args(raster_settings):
+    pixel_labels, gaussian_labels = raster_settings.pixel_labels, raster_settings.gaussian_labels
+    if (pixel_labels is None) != (gaussian_labels is None):
+        raise ValueError("pixel_labels and gaussian_labels must be given together")
+    if pixel_labels is None:
+        empty = torch.empty(0, dtype=torch.int32, device="cuda")
+        return empty, empty
+    return pixel_labels, gaussian_labels
 
 class _RasterizeGaussians(torch.autograd.Function):
     @staticmethod
@@ -76,6 +85,7 @@ class _RasterizeGaussians(torch.autograd.Function):
             raster_settings.sh_degree,
             raster_settings.campos,
             raster_settings.prefiltered,
+            *_label_args(raster_settings),
             raster_settings.debug
         )
 
@@ -127,6 +137,8 @@ class _RasterizeGaussians(torch.autograd.Function):
                 num_rendered,
                 binningBuffer,
                 imgBuffer,
+                *_label_args(raster_settings),
+                raster_settings.abs_grad,
                 raster_settings.debug)
 
         # Compute gradients for relevant tensors by invoking backward method
@@ -168,6 +180,13 @@ class GaussianRasterizationSettings(NamedTuple):
     campos : torch.Tensor
     prefiltered : bool
     debug : bool
+    # Optional int32 labels of the pixels (H, W; -1 = no label) and of the Gaussians (P). With labels, the auxiliary
+    # output gets an 8th channel: the blending weight of all Gaussians whose label differs from the pixel label.
+    pixel_labels : Optional[torch.Tensor] = None
+    gaussian_labels : Optional[torch.Tensor] = None
+    # Return the sum over pixels of absolute instead of signed gradients as the gradient of means2D, which only
+    # serves as the densification statistic. All other gradients stay the same.
+    abs_grad : bool = False
 
 class GaussianRasterizer(nn.Module):
     def __init__(self, raster_settings):

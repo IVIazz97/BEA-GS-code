@@ -215,6 +215,8 @@ int CudaRasterizer::Rasterizer::forward(
 	const float* cam_pos,
 	const float tan_fovx, float tan_fovy,
 	const bool prefiltered,
+	const int* pixel_labels,
+	const int* gaussian_labels,
 	float* out_color,
 	float* out_others,
 	int* radii,
@@ -335,6 +337,8 @@ int CudaRasterizer::Rasterizer::forward(
 		imgState.accum_alpha,
 		imgState.n_contrib,
 		background,
+		pixel_labels,
+		gaussian_labels,
 		out_color,
 		out_others), debug)
 
@@ -364,7 +368,10 @@ void CudaRasterizer::Rasterizer::backward(
 	char* img_buffer,
 	const float* dL_dpix,
 	const float* dL_depths,
+	const int* pixel_labels,
+	const int* gaussian_labels,
 	float* dL_dmean2D,
+	float* dL_dmean2D_abs,
 	float* dL_dnormal,
 	float* dL_dopacity,
 	float* dL_dcolor,
@@ -413,8 +420,11 @@ void CudaRasterizer::Rasterizer::backward(
 		imgState.n_contrib,
 		dL_dpix,
 		dL_depths,
+		pixel_labels,
+		gaussian_labels,
 		dL_dtransMat,
 		(float3*)dL_dmean2D,
+		(float2*)dL_dmean2D_abs,
 		dL_dnormal,
 		dL_dopacity,
 		dL_dcolor), debug)
@@ -438,6 +448,7 @@ void CudaRasterizer::Rasterizer::backward(
 		tan_fovx, tan_fovy,
 		(glm::vec3*)campos,
 		(float3*)dL_dmean2D, // gradient inputs
+		(const float2*)dL_dmean2D_abs,
 		dL_dnormal,		     // gradient inputs
 		dL_dtransMat,
 		dL_dcolor,
