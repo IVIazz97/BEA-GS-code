@@ -3,6 +3,7 @@
     python scripts/aggregate.py --output_root output --variants baseline full --markdown results.md
 
 Scene scores are averaged with equal weight. A dataset with missing scenes is marked and never compared with the paper.
+All scenes of a variant must come from the same settings; the script stops if they do not.
 """
 import argparse
 import json
@@ -14,6 +15,37 @@ ROOT = Path(__file__).resolve().parents[1]
 NAMES = {"mipnerf360": "Mip-NeRF 360", "lerf": "LeRF", "llff": "LLFF", "3dovs": "3DOVS"}
 
 
+# settings that may differ between the scenes of one variant: where things are, and which views or objects a scene has
+PER_SCENE = {"source_path", "model_path", "images", "test_list", "port", "ip", "base_path", "prep_path", "masks", "output", "model",
+             "gt_masks", "gt_masks_extracted", "id_map", "git_commit", "git_modified", "finished", "inputs"}
+
+
+def stages(result):
+    """The configs of all stages behind one metrics file, by stage name."""
+    config = result["config"]
+    model = config["inputs"]["model"]
+    found = {"evaluate": config, "base": config["inputs"]["base"]}
+    if "prep" in model["inputs"]:
+        return {**found, "finetune": model, "prepare": model["inputs"]["prep"]}
+    return {**found, "prepare": model}
+
+
+def describe(results, variant):
+    """One line on commits and settings; raises if two scenes were made with different settings."""
+    commits, settings = {}, {}
+    for scene, result in results.items():
+        for stage, config in stages(result).items():
+            commits.setdefault(stage, set()).add((config["git_commit"] or "unknown")[:7] + ("+changes" if config["git_modified"] else ""))
+            own = {k: v for k, v in config.items() if k not in PER_SCENE}
+            first, reference = settings.setdefault(stage, (scene, own))
+            if own != reference:
+                keys = sorted(k for k in {*own, *reference} if own.get(k) != reference.get(k))
+                raise ValueError(f"{variant}: {stage} of {scene} and {first} differ in {keys}")
+    base = settings["base"][1]
+    return (f"Seed {base['seed']}, {'absolute' if base['abs_grad'] else 'signed'} densification gradients. Commits: "
+            + ", ".join(f"{stage} {'/'.join(sorted(commits[stage]))}" for stage in ("base", "prepare", "finetune", "evaluate") if stage in commits) + ".")
+
+
 def cell(values):
     return " / ".join(f"{100 * v:.1f}" for v in values)
 
@@ -23,13 +55,19 @@ def main(args):
     paper = json.loads((ROOT / "configs" / "paper_results.json").read_text())
     lines = ["Acc / IoU / BIoU in percent. Rule *paper*: views with extracted GT, absent objects count. Rule *strict*: all GT views, absent objects skipped.", ""]
     for variant in args.variants:
-        lines += [f"## {variant}", "", "| Dataset | Scene | Extracted (paper) | Extracted (strict) | Rendered (paper) | Rendered (strict) | PSNR | Gaussians |", "|---|---|---|---|---|---|---|---|"]
+        loaded = {d: {} for d in datasets}
         for dataset, config in datasets.items():
-            results = {}
             for scene in config["scenes"]:
                 path = Path(args.output_root) / dataset / scene / f"metrics_{variant}.json"
                 if path.exists():
-                    results[scene] = json.loads(path.read_text())
+                    loaded[dataset][scene] = json.loads(path.read_text())
+        if not any(loaded.values()):
+            lines += [f"## {variant}", "", "No results.", ""]
+            continue
+        about = describe({f"{d}/{s}": r for d, results in loaded.items() for s, r in results.items()}, variant)
+        lines += [f"## {variant}", "", about, "", "| Dataset | Scene | Extracted (paper) | Extracted (strict) | Rendered (paper) | Rendered (strict) | PSNR | Gaussians |", "|---|---|---|---|---|---|---|---|"]
+        for dataset, config in datasets.items():
+            results = loaded[dataset]
             if not results:
                 continue
             table = {s: [[r["summary"][f][rule][m] for m in ("acc", "iou", "biou")] for f in ("extracted", "rendered") for rule in ("paper", "strict")]

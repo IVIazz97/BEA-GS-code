@@ -15,6 +15,7 @@ import torch
 
 from beags.masks import MaskFolder
 from beags.metrics import average, score_pair
+from beags.provenance import check_config, make_config, read_config
 from beags.stages import default_pipeline, load_base
 from gaussian_renderer import render
 from utils.general_utils import safe_state
@@ -50,8 +51,15 @@ def test_psnr(cameras, gaussians, pipe):
 
 
 def main(args):
+    model, output = Path(args.model), Path(args.output)
+    inputs = {"base": read_config(args.base_path), "model": read_config(model)}
+    if inputs["model"]["inputs"]["base"] != inputs["base"]:
+        raise ValueError("the labels or the finetuned model belong to a different base model")
+    if output.exists():
+        check_config(json.loads(output.read_text())["config"], vars(args), inputs, output)
+        print(f"{output} is already complete")
+        return
     scene, gaussians = load_base(args.base_path, args.base_iteration, data_device="cpu")
-    model = Path(args.model)
     plys = sorted((model / "point_cloud").glob("iteration_*/point_cloud.ply"), key=lambda p: int(p.parent.name.split("_")[1]))
     if plys:
         gaussians.load_ply(str(plys[-1]))
@@ -80,11 +88,11 @@ def main(args):
             rows[family] += [{**r, "split": split} for r in new]
 
     result = {
-        "gaussians": len(labels), **test_psnr(scene.getTestCameras(), gaussians, pipe),
+        "config": make_config(args, inputs), "id_map": id_map, "gaussians": len(labels), **test_psnr(scene.getTestCameras(), gaussians, pipe),
         "summary": {f: {rule: average(r, rule) for rule in ("paper", "strict")} for f, r in rows.items()}, "rows": rows,
     }
-    Path(args.output).write_text(json.dumps(result, indent=1))
-    print(json.dumps({k: v for k, v in result.items() if k != "rows"}, indent=1))
+    output.write_text(json.dumps(result, indent=1))
+    print(json.dumps({k: v for k, v in result.items() if k not in ("rows", "config")}, indent=1))
 
 
 if __name__ == "__main__":

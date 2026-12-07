@@ -13,9 +13,10 @@ import torch
 from tqdm import tqdm
 
 from arguments import OptimizationParams
-from beags.masks import boundary_weight
+from beags.masks import NO_LABEL, boundary_weight
 from beags.occupancy import VoxelGrid, occupancy_loss
-from beags.stages import PixelLabels, default_pipeline, load_base, write_config
+from beags.provenance import check_config, read_config, write_config
+from beags.stages import PixelLabels, default_pipeline, load_base
 from gaussian_renderer import render
 from utils.general_utils import safe_state
 from utils.loss_utils import l1_loss, ssim
@@ -23,26 +24,30 @@ from utils.loss_utils import l1_loss, ssim
 
 def main(args):
     out, prep = Path(args.output), Path(args.prep_path)
+    inputs = {"base": read_config(args.base_path), "prep": read_config(prep)}
+    if inputs["prep"]["inputs"]["base"] != inputs["base"]:
+        raise ValueError("the labels were prepared for a different base model")
     if (out / "config.json").exists():
+        check_config(read_config(out), vars(args), inputs, out)
         print(f"{out} is already complete")
         return
     out.mkdir(parents=True, exist_ok=True)
-    if not (prep / "config.json").exists():
-        raise FileNotFoundError(f"{prep} is not a finished output of prepare.py")
-    if Path(json.loads((prep / "config.json").read_text())["base_path"]).resolve() != Path(args.base_path).resolve():
-        raise ValueError("the labels were prepared for a different base model")
 
     scene, gaussians = load_base(args.base_path, args.base_iteration)
     cameras, pipe, background = scene.getTrainCameras(), default_pipeline(), torch.zeros(3, device="cuda")
     labels = torch.from_numpy(np.load(prep / "gaussian_labels.npy")).int().cuda()
     if len(labels) != len(gaussians.get_xyz):
         raise ValueError("the number of labels differs from the number of Gaussians")
-    load_labels = PixelLabels(prep)
+    load_labels, summary = PixelLabels(prep), json.loads((prep / "summary.json").read_text())
     pixel_labels = {c.image_name: load_labels(c.image_name).to(torch.int8) for c in cameras}
+    # the rasterizer only compares labels, so a value out of range would give a wrong loss instead of an error
+    if labels.min() < 0 or labels.max() >= summary["num_labels"]:
+        raise ValueError(f"Gaussian labels must be in [0, {summary['num_labels']})")
+    if any(l.min() < NO_LABEL or l.max() >= summary["num_labels"] for l in pixel_labels.values()):
+        raise ValueError(f"pixel labels must be in [{NO_LABEL}, {summary['num_labels']})")
 
     with np.load(prep / "cloud.npz") as cloud:
-        side = json.loads((prep / "summary.json").read_text())["voxel_side"]
-        grid = VoxelGrid(torch.from_numpy(cloud["xyz"]).cuda(), torch.from_numpy(cloud["label"]).cuda(), side)
+        grid = VoxelGrid(torch.from_numpy(cloud["xyz"]).cuda(), torch.from_numpy(cloud["label"]).cuda(), summary["voxel_side"])
     torch.cuda.empty_cache()
 
     # the learning rates are those of the last iterations of the base schedule, with a fresh optimizer
@@ -97,7 +102,7 @@ def main(args):
     np.save(out / "gaussian_labels.npy", labels.cpu().numpy())
     (out / "log.json").write_text(json.dumps({
         "seconds": time.time() - start, "peak_gpu_gb": torch.cuda.max_memory_allocated() / 2 ** 30, "steps": log}, indent=1))
-    write_config(out, args)
+    write_config(out, args, inputs)
 
 
 if __name__ == "__main__":

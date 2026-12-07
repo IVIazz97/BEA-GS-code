@@ -4,10 +4,8 @@
     <prep>/    pixel_labels/<image>.npy, gaussian_labels.npy, cloud.npz, summary.json
     <finetune>/point_cloud/iteration_<n>/point_cloud.ply, gaussian_labels.npy, log.json
 
-Every stage writes config.json as its last file, so that the file also marks a finished stage.
+Every stage writes config.json as its last file, so that the file also marks a finished stage (see provenance.py).
 """
-import json
-import subprocess
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
 
@@ -16,17 +14,6 @@ import torch
 
 from arguments import PipelineParams
 from scene import GaussianModel, Scene
-
-
-def write_config(folder, args):
-    root = Path(__file__).resolve().parents[1]
-
-    def git(*command):
-        result = subprocess.run(["git", "-C", str(root), *command], capture_output=True, text=True)
-        return result.stdout.strip() if result.returncode == 0 else None
-
-    config = {**vars(args), "git_commit": git("rev-parse", "HEAD"), "git_modified": bool(git("status", "--porcelain", "-uno"))}
-    (Path(folder) / "config.json").write_text(json.dumps(config, indent=1, default=str))
 
 
 def read_model_args(base_path):

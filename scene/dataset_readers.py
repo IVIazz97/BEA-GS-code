@@ -167,7 +167,10 @@ def readColmapSceneInfo(path, images, eval, llffhold=8, test_list=""):
             xyz, rgb, _ = read_points3D_binary(bin_path)
         except:
             xyz, rgb, _ = read_points3D_text(txt_path)
-        storePly(ply_path, xyz, rgb)
+        # written under another name first, so that a second run on the same scene never reads half a file
+        temporary = f"{ply_path}.{os.uname().nodename}.{os.getpid()}"
+        storePly(temporary, xyz, rgb)
+        os.replace(temporary, ply_path)
     try:
         pcd = fetchPly(ply_path)
     except:

@@ -17,7 +17,7 @@ from gaussian_renderer import render, network_gui
 import sys
 from scene import Scene, GaussianModel
 from utils.general_utils import safe_state
-from beags.stages import write_config
+from beags.provenance import write_config
 import uuid
 from tqdm import tqdm
 from utils.image_utils import psnr, render_net_image

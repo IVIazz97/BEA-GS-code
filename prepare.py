@@ -17,8 +17,9 @@ from beags.geometry import Pinhole
 from beags.labels import assign_labels
 from beags.masks import NO_LABEL, MaskFolder, pixel_labels
 from beags.occupancy import voxel_side
+from beags.provenance import check_config, read_config, write_config
 from beags.reprojection import View, consensus_mask
-from beags.stages import PixelLabels, default_pipeline, load_base, write_config
+from beags.stages import PixelLabels, default_pipeline, load_base
 from gaussian_renderer import render
 from utils.general_utils import safe_state
 
@@ -53,8 +54,9 @@ def save_preview(path, cam, before, after):
 
 
 def main(args):
-    out = Path(args.prep_path)
+    out, inputs = Path(args.prep_path), {"base": read_config(args.base_path)}
     if (out / "config.json").exists():
+        check_config(read_config(out), vars(args), inputs, out)
         print(f"{out} is already complete")
         return
     out.mkdir(parents=True, exist_ok=True)
@@ -102,7 +104,7 @@ def main(args):
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
     print(json.dumps(summary, indent=1))
-    write_config(out, args)
+    write_config(out, args, inputs)
 
 
 if __name__ == "__main__":

@@ -1,12 +1,16 @@
-"""Run one scene of the benchmark: base model, preparation, finetune and evaluation. Finished stages are skipped.
+"""Run one scene of the benchmark: base model, preparation, finetune and evaluation.
+
+Finished stages are skipped. If one was made with other settings, the script stops: use one output root per configuration.
 
     python scripts/reproduce.py --dataset mipnerf360 --scene garden \
         --data_root data --mask_root masks --output_root output --variants baseline full
 
 Folders: <data_root>/<dataset>/<scene> is a COLMAP scene, <mask_root>/<dataset>/{sam2,gt_masks,gt_masks_extracted}/<scene>
-holds the .npy masks. Results go to <output_root>/<dataset>/<scene>/.
+holds the .npy masks. Results go to <output_root>/<dataset>/<scene>/. The variants of a scene share files, so run them in
+one command; a second process on the same scene and output root is refused.
 """
 import argparse
+import fcntl
 import json
 import shlex
 import subprocess
@@ -14,6 +18,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from beags.provenance import check_config, read_config
 
 # name: (use reprojection, extra arguments of finetune.py or None for no finetune)
 VARIANTS = {
@@ -41,13 +47,24 @@ def main(args):
     masks = {k: Path(args.mask_root).resolve() / args.dataset / k / args.scene for k in ("sam2", "gt_masks", "gt_masks_extracted")}
     out = Path(args.output_root).resolve() / args.dataset / args.scene
     base = out / "base"
+    out.mkdir(parents=True, exist_ok=True)
+    lock = open(out / ".lock", "w")  # released when the process ends, also if it is killed
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise SystemExit(f"another process is working on {out}")
 
-    if not (base / "config.json").exists():
-        extra = ["--test_list", masks["gt_masks"]] if config["test_views"] == "gt_masks" else []
-        extra += [] if args.signed_densification else ["--abs_grad"]
-        run("train.py", "-s", Path(args.data_root).resolve() / args.dataset / args.scene, "-i", config["images"], "-m", base, "--eval",
-            "--lambda_dist", 100, "--lambda_normal", 0.05, "--depth_ratio", 0, "--test_iterations", 30_000,
-            "--save_iterations", 30_000, "--port", args.port, "--seed", args.seed, *extra)
+    settings = {
+        "source_path": Path(args.data_root).resolve() / args.dataset / args.scene, "images": config["images"],
+        "test_list": masks["gt_masks"] if config["test_views"] == "gt_masks" else "", "iterations": 30_000,
+        "lambda_dist": 100.0, "lambda_normal": 0.05, "depth_ratio": 0.0, "seed": args.seed}
+    switches = {"eval": True, "abs_grad": not args.signed_densification}
+    if (base / "config.json").exists():
+        check_config(read_config(base), {**settings, **switches}, None, base)
+        print(f"{base} is already complete")
+    else:
+        run("train.py", "-m", base, "--test_iterations", 30_000, "--save_iterations", 30_000, "--port", args.port,
+            *(a for k, v in settings.items() if v != "" for a in (f"--{k}", v)), *(f"--{k}" for k, on in switches.items() if on))
 
     for name in args.variants:
         reprojection, finetune = VARIANTS[name]
@@ -58,12 +75,10 @@ def main(args):
         if finetune is not None:
             model = out / f"ft_{name}"
             run("finetune.py", "--base_path", base, "--prep_path", prep, "--output", model, "--seed", args.seed, *finetune)
-        metrics = out / f"metrics_{name}.json"
-        if not metrics.exists():
-            id_map = id_maps.get(f"{args.dataset}/{args.scene}")
-            run("evaluate.py", "--base_path", base, "--model", model, "--gt_masks", masks["gt_masks"],
-                "--gt_masks_extracted", masks["gt_masks_extracted"], "--output", metrics,
-                *(["--id_map", json.dumps(id_map)] if id_map else []))
+        id_map = id_maps.get(f"{args.dataset}/{args.scene}")
+        run("evaluate.py", "--base_path", base, "--model", model, "--gt_masks", masks["gt_masks"],
+            "--gt_masks_extracted", masks["gt_masks_extracted"], "--output", out / f"metrics_{name}.json",
+            *(["--id_map", json.dumps(id_map)] if id_map else []))
 
 
 if __name__ == "__main__":
