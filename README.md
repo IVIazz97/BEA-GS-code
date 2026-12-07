@@ -1,197 +1,136 @@
-# 2D Gaussian Splatting for Geometrically Accurate Radiance Fields
+# BEA-GS: BEyond RAdiance Supervision in 3DGS for Precise Object Extraction
 
-[Project page](https://surfsplatting.github.io/) | [Paper](https://arxiv.org/pdf/2403.17888) | [Video](https://www.youtube.com/watch?v=oaHCtB6yiKU) | [Surfel Rasterizer (CUDA)](https://github.com/hbb1/diff-surfel-rasterization) | [Surfel Rasterizer (Python)](https://colab.research.google.com/drive/1qoclD7HJ3-o0O1R8cvV3PxLhoDCMsH8W?usp=sharing) | [DTU+COLMAP (3.5GB)](https://drive.google.com/drive/folders/1SJFgt8qhQomHX55Q4xSvYE2C6-8tFll9) | [SIBR Viewer Pre-built for Windows](https://drive.google.com/file/d/1DRFrtFUfz27QvQKOWbYXbRS2o2eSgaUT/view?usp=sharing) | [Web Viewer](https://github.com/mkkellogg/GaussianSplats3D) <br>
+CVPR 2026 | [Paper (arXiv 2605.09662)](https://arxiv.org/abs/2605.09662)
 
-![Teaser image](assets/teaser.jpg)
+BEA-GS takes a trained [2D Gaussian Splatting](https://github.com/hbb1/2d-gaussian-splatting) scene and object masks for its training images. It gives every Gaussian one object label and refines the Gaussians for 3,000 iterations, so that an object can be cut out of the scene by selecting the Gaussians with its label.
 
-This repo contains the official implementation for the paper "2D Gaussian Splatting for Geometrically Accurate Radiance Fields". Our work represents a scene with a set of 2D oriented disks (surface elements) and rasterizes the surfels with [perspective correct differentiable raseterization](https://colab.research.google.com/drive/1qoclD7HJ3-o0O1R8cvV3PxLhoDCMsH8W?usp=sharing). Our work also develops regularizations that enhance the reconstruction quality. We also devise meshing approaches for Gaussian splatting.
+This repository is a reimplementation, written from the paper and a behavioural description of the original code, on top of the public 2DGS code. It is not the code that produced the numbers in the paper. [What differs from the paper](#differences-from-the-paper-and-from-the-original-runs) is listed below.
 
+## Method in short
 
-## ⭐ New Features 
-- 2024/07/20: Web-based viewer [GaussianSplats3D](https://github.com/mkkellogg/GaussianSplats3D) also supports 2DGS. Thanks to [Mark Kellogg](https://github.com/mkkellogg)
-- 2024/07/19: [Colab Notebook](https://github.com/atakan-topaloglu/2d_gaussian_splatting_colab) is supported! Thanks to [atakan-topaloglu](https://github.com/atakan-topaloglu)
-- 2024/06/10: [SIBR Viewer](https://github.com/RongLiu-Leo/2d-gaussian-splatting) is supported!
-- 2024/06/05: [Remote Viewer](https://github.com/hwanhuh/2D-GS-Viser-Viewer) based on Viser is supported! Thanks to [HwanHeo](https://github.com/hwanhuh).
-- 2024/05/30:  Fixed a bug related to unbounded meshing. The foreground mesh quality should now be consistent with the bounded mesh.
-- 2024/05/17: Improve training speed by 30%~40% through the [cuda operator fusing](https://github.com/hbb1/diff-surfel-rasterization/pull/7). Please update the diff-surfel-rasterization submodule if you have already installed it. 
-    ```bash
-    git submodule update --remote  
-    pip install submodules/diff-surfel-rasterization
-    ```
-- 2024/05/05: Important updates - Now our algorithm supports **unbounded mesh extraction**!
-Our key idea is to contract the space into a sphere and then perform **adaptive TSDF truncation**. 
-
-![visualization](assets/unbounded.gif)
-
-## SIBR Viewer
-
-
-https://github.com/RongLiu-Leo/2d-gaussian-splatting/assets/102014841/b75dd9a7-e3ee-4666-99ff-8c9121ff66dc
-
-
-The Pre-built Viewer for Windows can be found [here](https://drive.google.com/file/d/1DRFrtFUfz27QvQKOWbYXbRS2o2eSgaUT/view?usp=sharing). If you use Ubuntu or want to check the viewer usage, please refer to [GS Monitor](https://github.com/RongLiu-Leo/Gaussian-Splatting-Monitor).
-### How to use
-Firstly open the viewer, 
-```shell
-<path to downloaded/compiled viewer>/bin/SIBR_remoteGaussian_app_rwdi
-```
-and then
-```shell
-# Monitor the training process
-python train.py -s <path to COLMAP or NeRF Synthetic dataset> 
-# View the trained model
-python view.py -s <path to COLMAP or NeRF Synthetic dataset> -m <path to trained model> 
-```
+| Stage | Script | What it does |
+|---|---|---|
+| Base | `train.py` | 2DGS for 30,000 iterations with the depth distortion and normal losses |
+| Prepare | `prepare.py` | corrects the masks by multi-view reprojection, votes one label per Gaussian, builds a labelled point cloud of the visible object surfaces |
+| Finetune | `finetune.py` | 3,000 iterations with two extra losses: the **2D boundary loss** (weight of wrongly labelled Gaussians in a pixel) and the **3D occupancy loss** (parts of a Gaussian that reach outside the voxels of its object) |
+| Evaluate | `evaluate.py` | accuracy, IoU and Boundary IoU of rendered and extracted objects, and PSNR on held-out views |
 
 ## Installation
 
-```bash
-# download
-git clone https://github.com/hbb1/2d-gaussian-splatting.git --recursive
+You need an NVIDIA GPU, a CUDA 12 toolkit with `nvcc`, and gcc 12. Tested with Python 3.10.
 
-# if you have an environment used for 3dgs, use it
-# if not, create a new environment
-conda env create --file environment.yml
-conda activate surfel_splatting
-```
-## Training
-To train a scene, simply use
 ```bash
-python train.py -s <path to COLMAP or NeRF Synthetic dataset>
-```
-Commandline arguments for regularizations
-```bash
---lambda_normal  # hyperparameter for normal consistency
---lambda_distortion # hyperparameter for depth distortion
---depth_ratio # 0 for mean depth and 1 for median depth, 0 works for most cases
-```
-**Tips for adjusting the parameters on your own dataset:**
-- For unbounded/large scenes, we suggest using mean depth, i.e., ``depth_ratio=0``,  for less "disk-aliasing" artifacts.
-
-## Testing
-### Bounded Mesh Extraction
-To export a mesh within a bounded volume, simply use
-```bash
-python render.py -m <path to pre-trained model> -s <path to COLMAP dataset> 
-```
-Commandline arguments you should adjust accordingly for meshing for bounded TSDF fusion, use
-```bash
---depth_ratio # 0 for mean depth and 1 for median depth
---voxel_size # voxel size
---depth_trunc # depth truncation
-```
-If these arguments are not specified, the script will automatically estimate them using the camera information.
-### Unbounded Mesh Extraction
-To export a mesh with an arbitrary size, we devised an unbounded TSDF fusion with space contraction and adaptive truncation.
-```bash
-python render.py -m <path to pre-trained model> -s <path to COLMAP dataset> --mesh_res 1024
+git clone --recursive <this repository> BEA-GS && cd BEA-GS
+python3.10 -m venv .venv && source .venv/bin/activate
+pip install torch==2.1.0 torchvision==0.16.0 --index-url https://download.pytorch.org/whl/cu121
+pip install -r requirements.txt
+pip install --no-build-isolation submodules/diff-surfel-rasterization submodules/simple-knn
+pytest tests          # needs a GPU for the rasterizer tests; they are skipped without one
 ```
 
-## Quick Examples
-Assuming you have downloaded [MipNeRF360](https://jonbarron.info/mipnerf360/), simply use
-```bash
-python train.py -s <path to m360>/<garden> -m output/m360/garden
-# use our unbounded mesh extraction!!
-python render.py -s <path to m360>/<garden> -m output/m360/garden --unbounded --skip_test --skip_train --mesh_res 1024
-# or use the bounded mesh extraction if you focus on foreground
-python render.py -s <path to m360>/<garden> -m output/m360/garden --skip_test --skip_train --mesh_res 1024
+The rasterizer in `submodules/` is a modified copy of [diff-surfel-rasterization](https://github.com/hbb1/diff-surfel-rasterization) (commit `7bdbd51`). The public version does not work here, because it has no boundary channel.
+
+## Data
+
 ```
-If you have downloaded the [DTU dataset](https://drive.google.com/drive/folders/1SJFgt8qhQomHX55Q4xSvYE2C6-8tFll9), you can use
-```bash
-python train.py -s <path to dtu>/<scan105> -m output/date/scan105 -r 2 --depth_ratio 1
-python render.py -r 2 --depth_ratio 1 --skip_test --skip_train
+<data_root>/<dataset>/<scene>/         COLMAP scene: images/ (or images_4/) and sparse/0/
+<mask_root>/<dataset>/sam2/<scene>/                 input masks, one per training image
+<mask_root>/<dataset>/gt_masks/<scene>/             ground truth of the visible object pixels
+<mask_root>/<dataset>/gt_masks_extracted/<scene>/   ground truth of the whole object, without occluders
 ```
-**Custom Dataset**: We use the same COLMAP loader as 3DGS, you can prepare your data following [here](https://github.com/graphdeco-inria/gaussian-splatting?tab=readme-ov-file#processing-your-own-scenes). 
 
-## Full evaluation
-We provide scripts to evaluate our method of novel view synthesis and geometric reconstruction.
-<details>
-<summary><span style="font-weight: bold;">Explanation of Performance Differences to the Paper</span></summary>
+A mask file is `<image name without extension>.npy` with shape `(C, H, W)` and values 0 or 1. Channel 0 is the background and channel `k` is object `k`. An object must keep the same channel in all images. Masks are resized to the training resolution. The dataset names and scene lists are in [configs/datasets.json](configs/datasets.json).
 
-We have re-implemented the repository for improved efficiency, which has slightly impacted performance compared to the original paper. Two factors have influenced this change:
+The loader writes `sparse/0/points3D.ply` into the scene. If your data is read-only, `scripts/stage_scene.py` creates a writable view of a scene with linked images. The 3DOVS scene `table` needs it in any case, because two of its images have other names on disk than in the COLMAP model; the docstring of the script shows the command.
 
-- 📈 We fixed some minor bugs, such as a half-pixel shift in TSDF fusion, resulting in improved geometry reconstruction.
+## Run one scene
 
-- 📉 We removed the gradient of the low-pass filter used for densification, which reduces the number of Gaussians. As a result, the PSNR has slightly dropped, but we believe this trade-off is worthwhile for real-world applications.
-
-You can report either the numbers from the paper or from this implementation, as long as they are discussed in a comparable setting.
-</details>
-
-#### Novel View Synthesis
-For novel view synthesis on [MipNeRF360](https://jonbarron.info/mipnerf360/) (which also works for other colmap datasets), use
 ```bash
-python scripts/mipnerf_eval.py -m60 <path to the MipNeRF360 dataset>
+OUT=output/garden
+python train.py -s $DATA_ROOT/mipnerf360/garden -i images_4 -m $OUT/base --eval --lambda_dist 100 --lambda_normal 0.05
+python prepare.py  --base_path $OUT/base --masks $MASK_ROOT/mipnerf360/sam2/garden --prep_path $OUT/prep
+python finetune.py --base_path $OUT/base --prep_path $OUT/prep --output $OUT/finetuned
+python evaluate.py --base_path $OUT/base --model $OUT/finetuned --output $OUT/metrics.json \
+    --gt_masks $MASK_ROOT/mipnerf360/gt_masks/garden --gt_masks_extracted $MASK_ROOT/mipnerf360/gt_masks_extracted/garden
 ```
-We provide <a> Evaluation Results (Pretrained, Images)</a>. 
-<details>
-<summary><span style="font-weight: bold;">Table Results</span></summary>
 
-</details>
+Pass the two `--lambda` values explicitly: the 2DGS default for the distortion loss is 0.
 
-#### Geometry reconstruction
-For geometry reconstruction on DTU dataset, please download the preprocessed data from [Drive](https://drive.google.com/drive/folders/1SJFgt8qhQomHX55Q4xSvYE2C6-8tFll9) or [Hugging Face](https://huggingface.co/datasets/dylanebert/2DGS). You also need to download the ground truth [DTU point cloud](https://roboimagedata.compute.dtu.dk/?page_id=36). 
+The result is `finetuned/point_cloud/iteration_3000/point_cloud.ply` plus `finetuned/gaussian_labels.npy`, one label per Gaussian in the same order. To extract object `k`, keep the Gaussians with label `k`. `prepare.py` also writes previews of the masks before and after reprojection to `prep/previews/`.
+
+## Reproduce the benchmark
+
 ```bash
-python scripts/dtu_eval.py --dtu <path to the preprocessed DTU dataset>   \
-     --DTU_Official <path to the official DTU dataset>
+# one scene: Table 1 or 2 and all rows of Table 3
+python scripts/reproduce.py --dataset mipnerf360 --scene garden --data_root $DATA_ROOT --mask_root $MASK_ROOT \
+    --output_root $OUTPUT_ROOT --variants baseline full no_occ no_bound no_reprojection
+# table over all finished scenes, next to the paper values
+python scripts/aggregate.py --output_root $OUTPUT_ROOT --variants baseline full no_occ no_bound no_reprojection --per_scene
 ```
-We provide <a> Evaluation Results (Pretrained, Meshes)</a>. 
-<details>
-<summary><span style="font-weight: bold;">Table Results</span></summary>
 
-Chamfer distance on DTU dataset (lower is better)
+Finished stages are skipped, so an interrupted run can be started again. If a finished stage was made with other settings, the script stops. Parallel runs on one machine need different `--port` values.
 
-|   | 24   | 37   | 40   | 55   | 63   | 65   | 69   | 83   | 97   | 105  | 106  | 110  | 114  | 118  | 122  | Mean |
-|----------|------|------|------|------|------|------|------|------|------|------|------|------|------|------|------|------|
-| Paper    | 0.48 | 0.91 | 0.39 | 0.39 | 1.01 | 0.83 | 0.81 | 1.36 | 1.27 | 0.76 | 0.70 | 1.40 | 0.40 | 0.76 | 0.52 | 0.80 |
-| Reproduce | 0.46 | 0.80 | 0.33 | 0.37 | 0.95 | 0.86 | 0.80 | 1.25 | 1.24 | 0.67 | 0.67 | 1.24 | 0.39 | 0.64 | 0.47 | 0.74 |
-</details>
-<br>
+## Evaluation protocol
 
-For geometry reconstruction on TnT dataset, please download the preprocessed [TnT_data](https://huggingface.co/datasets/ZehaoYu/gaussian-opacity-fields/tree/main). You also need to download the ground truth [TnT_GT](https://www.tanksandtemples.org/download/), including ground truth point cloud, alignments and cropfiles.
+Two families of metrics are computed for every object in every image with ground truth:
 
-**Due to historical issue, you should use open3d==0.10.0 for evaluating TNT.**
-```bash
-# use open3d 0.18.0, skip metrics
-python scripts/tnt_eval.py --TNT_data <path to the preprocessed TNT dataset>   \
-     --TNT_GT <path to the official TNT evaluation dataset> --skip_metrics
+- **Rendered:** the object's share of the pixel weight in the full scene, at a threshold of 0.5, against the visible object pixels.
+- **Extracted:** the object's Gaussians rendered alone, at an opacity threshold of 0.1, against the whole object.
 
-# use open3d 0.10.0, skip traing and rendering
-python scripts/tnt_eval.py --TNT_data <path to the preprocessed TNT dataset>   \
-     --TNT_GT <path to the official TNT evaluation dataset> --skip_training --skip_rendering
-```
-We provide <a> Evaluation Results (Pretrained, Meshes)</a>. 
-<details>
-<summary><span style="font-weight: bold;">Table Results</span></summary>
+Scores are averaged over all image and object pairs of a scene, then over scenes. Boundary IoU uses a band of 2 % of the image diagonal.
 
-F1 scores on TnT dataset (higher is better)
+The original metric script is lost. We therefore print two rules for averaging:
 
-|    | Barn   | Caterpillar | Ignatius | Truck  | Meetingroom | Courthouse | Mean | 
-|--------|--------|-------------|----------|--------|-------------|------------|------------|
-| Reproduce | 0.41  | 0.23      | 0.51   | 0.45 | 0.17      | 0.15      | 0.32 |
-</details>
-<br>
+| | `paper` | `strict` |
+|---|---|---|
+| Object absent from the ground truth | scores 1 if nothing is predicted, else 0 | pair is skipped |
+| Images used for the rendered metrics | only those that also have extracted ground truth | all with ground truth |
 
+We compare with the paper under the rule `paper`. It is the best-documented protocol, not a proven one, and we had seen results of an earlier port of the method when we chose it. It was fixed before the first result of this code.
 
-## FAQ
-- **Training does not converge.**  If your camera's principal point does not lie at the image center, you may experience convergence issues. Our code only supports the ideal pinhole camera format, so you may need to make some modifications. Please follow the instructions provided [here](https://github.com/graphdeco-inria/gaussian-splatting/issues/144#issuecomment-1938504456) to make the necessary changes. We have also modified the rasterizer in the latest [commit](https://github.com/hbb1/diff-surfel-rasterization/pull/6) to support data accepted by 3DGS. To avoid further issues, please update to the latest commit.
+- **Held-out views:** every 8th image and every image whose name starts with `test`; for 3DOVS, the images with ground truth. They are never used for training.
+- **LLFF:** the ground truth belongs to a training image in `fern`, `orchids` and `trex`, and to a held-out image in the other four scenes.
+- **3DOVS:** the object ids of the ground truth are a permutation of those of the input masks. [configs/id_maps.json](configs/id_maps.json) maps them. The maps come from the overlap between input masks and ground truth, never from predictions.
 
-- **No mesh / Broken mesh.** When using the *Bounded mesh extraction* mode, it is necessary to adjust the `depth_trunc` parameter to perform TSDF fusion to extract meshes. On the other hand, *Unbounded mesh extraction* does not require tuning the parameters but is less efficient.  
+## Differences from the paper and from the original runs
 
-- **Can 3DGS's viewer be used to visualize 2DGS?** Technically, you can export 2DGS to 3DGS's ply file by appending an additional zero scale. However, due to the inaccurate affine projection of 3DGS's viewer, you may see some distorted artefacts. We are currently working on a viewer for 2DGS, so stay tuned for updates.
+Details that the paper leaves open or words differently:
 
-## Acknowledgements
-This project is built upon [3DGS](https://github.com/graphdeco-inria/gaussian-splatting). The TSDF fusion for extracting mesh is based on [Open3D](https://github.com/isl-org/Open3D). The rendering script for MipNeRF360 is adopted from [Multinerf](https://github.com/google-research/multinerf/), while the evaluation scripts for DTU and Tanks and Temples dataset are taken from [DTUeval-python](https://github.com/jzhangbs/DTUeval-python) and [TanksAndTemples](https://github.com/isl-org/TanksAndTemples/tree/master/python_toolbox/evaluation), respectively. The fusing operation for accelerating the renderer is inspired by [Han's repodcue](https://github.com/Han230104/2D-Gaussian-Splatting-Reproduce). We thank all the authors for their great repos. 
+- **Voxel size:** the density is measured with the 25 nearest neighbours, and the voxel side is chosen so that a voxel holds 2,000 points at that density. `k = 2000` is the target count, not the number of neighbours.
+- **Occupancy loss:** it covers the Gaussians of objects, not the background. It moves position, size and orientation as well as opacity.
+- **Boundary loss:** the gradient is one-sided. Gaussians with the right label take part in the compositing but get no gradient from this loss.
+- **Pixel labels:** a pixel gets the best object channel if its score is above 0.5, and background otherwise.
 
+Known differences from the original runs:
+
+- The original base training could also draw held-out views in its first half. This code never does.
+- The last version of the original code densified the base on absolute position gradients. Here the base uses the signed gradients of public 2DGS. With absolute gradients and the distortion loss, our base training diverged in two of seven Mip-NeRF 360 scenes. `--absolute_densification` in `scripts/reproduce.py` turns them on.
+- All scenes use the same settings. The original runs probably switched the distortion and normal losses off for `fern`, and stopped densification early for `lawn`.
+- The point cloud is rendered from training views only.
+
+## Repository
+
+Our code is in `beags/`, `prepare.py`, `finetune.py`, `evaluate.py`, `scripts/{reproduce,aggregate,check_masks,stage_scene}.py`, `configs/` and `tests/`. The rest is 2DGS at commit `7698ad7` with small changes for labels, data splits and cameras. Its original documentation is in [docs/README_2DGS.md](docs/README_2DGS.md).
+
+## License
+
+This code is a derivative of Gaussian Splatting and 2D Gaussian Splatting and is released under the same [license](LICENSE.md), which allows **non-commercial research and evaluation use only**.
 
 ## Citation
-If you find our code or paper helps, please consider citing:
+
 ```bibtex
+@inproceedings{Mazzucchelli2026BEAGS,
+  title     = {{BEA-GS}: {BEyond RAdiance} Supervision in {3DGS} for Precise Object Extraction},
+  author    = {Mazzucchelli, Alessio and Naranjo-Almeida, Maria and Bustos-Sanchez, Jorge and Dimiccoli, Mariella and Moreno-Noguer, Francesc and Sanchez-Riera, Jordi and Penate-Sanchez, Adrian},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  year      = {2026}
+}
 @inproceedings{Huang2DGS2024,
-    title={2D Gaussian Splatting for Geometrically Accurate Radiance Fields},
-    author={Huang, Binbin and Yu, Zehao and Chen, Anpei and Geiger, Andreas and Gao, Shenghua},
-    publisher = {Association for Computing Machinery},
-    booktitle = {SIGGRAPH 2024 Conference Papers},
-    year      = {2024},
-    doi       = {10.1145/3641519.3657428}
+  title     = {2D Gaussian Splatting for Geometrically Accurate Radiance Fields},
+  author    = {Huang, Binbin and Yu, Zehao and Chen, Anpei and Geiger, Andreas and Gao, Shenghua},
+  booktitle = {SIGGRAPH 2024 Conference Papers},
+  publisher = {Association for Computing Machinery},
+  year      = {2024},
+  doi       = {10.1145/3641519.3657428}
 }
 ```
