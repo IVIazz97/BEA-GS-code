@@ -1,0 +1,18 @@
+{
+  "mipnerf360": {
+    "images": "images_4", "test_views": "every_8th",
+    "scenes": ["bicycle", "bonsai", "counter", "garden", "kitchen", "room", "stump"]
+  },
+  "lerf": {
+    "images": "images", "test_views": "every_8th",
+    "scenes": ["figurines", "ramen", "teatime"]
+  },
+  "llff": {
+    "images": "images", "test_views": "every_8th",
+    "scenes": ["fern", "flower", "fortress", "horns", "leaves", "orchids", "trex"]
+  },
+  "3dovs": {
+    "images": "images", "test_views": "gt_masks",
+    "scenes": ["bed", "bench", "blue_sofa", "covered_desk", "lawn", "office_desk", "room", "snacks", "sofa", "table"]
+  }
+}
