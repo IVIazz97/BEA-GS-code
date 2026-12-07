@@ -17,6 +17,7 @@ from gaussian_renderer import render, network_gui
 import sys
 from scene import Scene, GaussianModel
 from utils.general_utils import safe_state
+from beags.stages import write_config
 import uuid
 from tqdm import tqdm
 from utils.image_utils import psnr, render_net_image
@@ -278,4 +279,5 @@ if __name__ == "__main__":
     training(lp.extract(args), op.extract(args), pp.extract(args), args.test_iterations, args.save_iterations, args.checkpoint_iterations, args.start_checkpoint)
 
     # All done
+    write_config(args.model_path, args)
     print("\nTraining complete.")
