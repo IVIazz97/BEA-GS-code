@@ -3,7 +3,8 @@
     python scripts/aggregate.py --output_root output --variants baseline full --markdown results.md
 
 Scene scores are averaged with equal weight. A dataset with missing scenes is marked and never compared with the paper.
-All scenes of a variant must come from the same settings; the script stops if they do not.
+All scenes of a variant must come from the same settings; the script stops if they do not. To see a dataset mean with one
+scene trained differently, name that scene: --replace llff/fern=other_output_root. The table then says so.
 """
 import argparse
 import json
@@ -53,18 +54,27 @@ def cell(values):
 def main(args):
     datasets = json.loads((ROOT / "configs" / "datasets.json").read_text())
     paper = json.loads((ROOT / "configs" / "paper_results.json").read_text())
+    replaced = dict(r.split("=", 1) for r in args.replace)
+    unknown = set(replaced) - {f"{d}/{s}" for d, c in datasets.items() for s in c["scenes"]}
+    if unknown:
+        raise ValueError(f"not a scene: {sorted(unknown)}")
     lines = ["Acc / IoU / BIoU in percent. Rule *paper*: views with extracted GT, absent objects count. Rule *strict*: all GT views, absent objects skipped.", ""]
     for variant in args.variants:
         loaded = {d: {} for d in datasets}
         for dataset, config in datasets.items():
             for scene in config["scenes"]:
-                path = Path(args.output_root) / dataset / scene / f"metrics_{variant}.json"
+                path = Path(replaced.get(f"{dataset}/{scene}", args.output_root)) / dataset / scene / f"metrics_{variant}.json"
                 if path.exists():
                     loaded[dataset][scene] = json.loads(path.read_text())
         if not any(loaded.values()):
             lines += [f"## {variant}", "", "No results.", ""]
             continue
-        about = describe({f"{d}/{s}": r for d, results in loaded.items() for s, r in results.items()}, variant)
+        everything = {f"{d}/{s}": r for d, results in loaded.items() for s, r in results.items()}
+        about = describe({k: r for k, r in everything.items() if k not in replaced} or everything, variant)
+        for k in sorted(set(replaced) & set(everything)):
+            base = stages(everything[k])["base"]
+            about += (f" **{k} was trained differently:** lambda_dist {base['lambda_dist']}, lambda_normal {base['lambda_normal']}, "
+                      f"densification until iteration {base['densify_until_iter']}.")
         lines += [f"## {variant}", "", about, "", "| Dataset | Scene | Extracted (paper) | Extracted (strict) | Rendered (paper) | Rendered (strict) | PSNR | Gaussians |", "|---|---|---|---|---|---|---|---|"]
         for dataset, config in datasets.items():
             results = loaded[dataset]
@@ -95,5 +105,6 @@ if __name__ == "__main__":
     parser.add_argument("--output_root", required=True)
     parser.add_argument("--variants", nargs="+", default=["full"])
     parser.add_argument("--per_scene", action="store_true")
+    parser.add_argument("--replace", nargs="*", default=[], metavar="DATASET/SCENE=OUTPUT_ROOT")
     parser.add_argument("--markdown")
     main(parser.parse_args())
