@@ -77,7 +77,7 @@ Pass both `--lambda` values: the 2DGS default for the distortion loss is 0. `--o
 These commands are for a Mip-NeRF 360 scene. 3DOVS needs two more arguments:
 
 - `train.py --test_list $MASK_ROOT/3dovs/gt_masks/<scene>`: in 3DOVS, the held-out views are the images with ground truth, not every 8th image.
-- `evaluate.py --id_map '<map>'`: in 3DOVS, the same object has a different channel in the ground truth and in the input masks. In `bed`, for example, ground-truth object 2 is channel 4 of the input masks. [configs/id_maps.json](configs/id_maps.json) gives, for every scene, the input-mask channel of each ground-truth object; for `bed` it is `{"1": 1, "2": 4, "3": 2, "4": 3}`.
+- `evaluate.py --id_map '<map>'`: in 3DOVS, the input masks do not list the objects in the same order as the ground truth, so the two have to be matched. [configs/id_maps.json](configs/id_maps.json) has the match of every scene; for `bed` it is `{"1": 1, "2": 4, "3": 2, "4": 3}`, i.e. ground-truth object 2 is object 4 of the input masks.
 
 `scripts/reproduce.py` (next section) adds both.
 
@@ -146,7 +146,7 @@ Scores are averaged over all image and object pairs of a scene, then over scenes
 
 - **Held-out views:** every 8th image and every image whose name starts with `test`; for 3DOVS, the images with ground truth.
 - **LLFF:** the ground truth belongs to a training image in `fern`, `orchids` and `trex`, and to a held-out image in the other four scenes.
-- **3DOVS:** each ground-truth object is compared with the input-mask channel that [configs/id_maps.json](configs/id_maps.json) gives for it (see [Run one scene](#run-one-scene)). That channel is the one whose mask overlaps the ground-truth object most.
+- **3DOVS:** the input masks do not list the objects in the same order as the ground truth. We matched each ground-truth object to the input-mask object that overlaps it most; the matches are in [configs/id_maps.json](configs/id_maps.json).
 
 ## Implementation details
 
