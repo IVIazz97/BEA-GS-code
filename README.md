@@ -43,6 +43,8 @@ A mask file is `<image name without extension>.npy` with shape `(C, H, W)` and v
 
 Download the scenes of Mip-NeRF 360, LeRF, LLFF and 3DOVS from their authors. The input masks (made with SAM2) and the ground truth are in [masks_datasets.zip](https://drive.google.com/file/d/1OUYWViKhz6WwoV9lcTbOwNP-SKTcWzdo/view?usp=sharing) (3.2 GB); all results here use these masks. There is no script to create masks; any masks in the format above work.
 
+Resolutions, as in the paper: Mip-NeRF 360 downsampled by 4 (`images_4`), LeRF at its original resolution, LLFF and 3DOVS resized to 1600 pixels width. The last is the default of 2DGS for images wider than 1600 pixels, so no flag is needed.
+
 ### LLFF without lens distortion
 
 The COLMAP models of LLFF have SIMPLE_RADIAL cameras, while 2DGS renders with a pinhole camera. This script warps the images and the input masks of one scene to a pinhole camera:
