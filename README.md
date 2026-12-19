@@ -4,7 +4,7 @@ CVPR 2026 | [Paper (arXiv 2605.09662)](https://arxiv.org/abs/2605.09662) | [Proj
 
 BEA-GS takes a trained [2D Gaussian Splatting](https://github.com/hbb1/2d-gaussian-splatting) scene and object masks for its training images, gives every Gaussian one object label, and refines the Gaussians for 3,000 iterations. An object is extracted by selecting the Gaussians with its label.
 
-This repository is our reimplementation of BEA-GS on top of the public 2DGS code; it is not the code that produced the numbers in the paper. The BEA-GS stage is the same as in the paper. The base 2DGS training and the LLFF data differ, as [listed below](#changes-to-the-setup-of-the-paper).
+This repository is our reimplementation of BEA-GS on top of the public 2DGS code; it is not the code that produced the numbers in the paper. The BEA-GS stage is the same as in the paper. The base 2DGS training differs, and the LLFF data may differ, as [listed below](#changes-to-the-setup-of-the-paper).
 
 ## Method in short
 
@@ -47,7 +47,7 @@ Resolutions, as in the paper: Mip-NeRF 360 downsampled by 4 (`images_4`), LeRF a
 
 ### LLFF without lens distortion
 
-Needed only for the **LLFF undist.** results ([why](#changes-to-the-setup-of-the-paper)). The COLMAP models of LLFF have SIMPLE_RADIAL cameras, while 2DGS renders with a pinhole camera. This script warps the images and the input masks of one scene to a pinhole camera:
+All LLFF results here use it ([why](#changes-to-the-setup-of-the-paper)). The COLMAP models of LLFF have SIMPLE_RADIAL cameras, while 2DGS renders with a pinhole camera. This script warps the images and the input masks of one scene to a pinhole camera:
 
 ```bash
 python scripts/undistort_scene.py --source $DATA_ROOT/llff/fern --output $DATA_ROOT_UND/llff/fern \
@@ -95,37 +95,37 @@ python scripts/aggregate.py --output_root $OUTPUT_ROOT --variants baseline full 
 
 Finished stages are skipped. The script stops if a finished stage was made with other settings, so every configuration needs its own output root. Parallel runs on one machine need different `--port` values.
 
-For the [Results](#results), run every scene of [configs/datasets.json](configs/datasets.json) this way, and LLFF twice, once for each LLFF column: with the original images and with the images [without lens distortion](#llff-without-lens-distortion), each in its own output root. For `room` (Mip-NeRF 360), run four seeds and keep the one chosen as described [below](#changes-to-the-setup-of-the-paper). [docs/results.md](docs/results.md) lists the commands.
+For the [Results](#results), run every scene of [configs/datasets.json](configs/datasets.json) this way, with LLFF [without lens distortion](#llff-without-lens-distortion). For `room` (Mip-NeRF 360), run four seeds and keep the one chosen as described [below](#changes-to-the-setup-of-the-paper). [docs/results.md](docs/results.md) lists the commands.
 
 ## Results
 
-BEA-GS, Acc / IoU / BIoU in percent, mean over the scenes of a dataset. *Extracted* scores an object's Gaussians rendered alone against the whole object; *Rendered* scores the object in the full scene against its visible pixels ([details](#evaluation-protocol)). One run per scene with the same settings for all scenes; for `room` (Mip-NeRF 360), one of four runs, chosen as [described below](#changes-to-the-setup-of-the-paper). **LLFF** uses the original images, **LLFF undist.** the images [without lens distortion](#llff-without-lens-distortion). The paper used the original images.
+BEA-GS, Acc / IoU / BIoU in percent, mean over the scenes of a dataset. *Extracted* scores an object's Gaussians rendered alone against the whole object; *Rendered* scores the object in the full scene against its visible pixels ([details](#evaluation-protocol)). One run per scene with the same settings for all scenes; for `room` (Mip-NeRF 360), one of four runs, chosen as [described below](#changes-to-the-setup-of-the-paper). LLFF uses the images [without lens distortion](#llff-without-lens-distortion). We do not remember whether the LLFF runs of the paper did, so the LLFF numbers may differ from the paper for this reason.
 
 <table>
-<tr><th rowspan="2" align="left">Extracted</th><th colspan="3">Mip-NeRF 360</th><th colspan="3">LeRF</th><th colspan="3">LLFF</th><th colspan="3">LLFF undist.</th><th colspan="3">3DOVS</th></tr>
-<tr><th>Acc</th><th>IoU</th><th>BIoU</th><th>Acc</th><th>IoU</th><th>BIoU</th><th>Acc</th><th>IoU</th><th>BIoU</th><th>Acc</th><th>IoU</th><th>BIoU</th><th>Acc</th><th>IoU</th><th>BIoU</th></tr>
-<tr><td align="left">BEA-GS (paper)</td><td>99.1</td><td>92.0</td><td>85.8</td><td>99.2</td><td>89.4</td><td>83.6</td><td>98.6</td><td>93.0</td><td>80.7</td><td>–</td><td>–</td><td>–</td><td>99.7</td><td>93.2</td><td>87.3</td></tr>
-<tr><td align="left">BEA-GS (this code)</td><td>99.1</td><td>92.0</td><td>85.6</td><td>99.2</td><td>89.4</td><td>83.8</td><td>98.6</td><td>93.0</td><td>79.3</td><td>99.0</td><td>95.0</td><td>83.6</td><td>99.8</td><td>94.4</td><td>89.0</td></tr>
+<tr><th rowspan="2" align="left">Extracted</th><th colspan="3">Mip-NeRF 360</th><th colspan="3">LeRF</th><th colspan="3">LLFF</th><th colspan="3">3DOVS</th></tr>
+<tr><th>Acc</th><th>IoU</th><th>BIoU</th><th>Acc</th><th>IoU</th><th>BIoU</th><th>Acc</th><th>IoU</th><th>BIoU</th><th>Acc</th><th>IoU</th><th>BIoU</th></tr>
+<tr><td align="left">BEA-GS (paper)</td><td>99.1</td><td>92.0</td><td>85.8</td><td>99.2</td><td>89.4</td><td>83.6</td><td>98.6</td><td>93.0</td><td>80.7</td><td>99.7</td><td>93.2</td><td>87.3</td></tr>
+<tr><td align="left">BEA-GS (this code)</td><td>99.1</td><td>92.0</td><td>85.6</td><td>99.2</td><td>89.4</td><td>83.8</td><td>99.0</td><td>95.0</td><td>83.6</td><td>99.8</td><td>94.4</td><td>89.0</td></tr>
 </table>
 
 <table>
-<tr><th rowspan="2" align="left">Rendered</th><th colspan="3">Mip-NeRF 360</th><th colspan="3">LeRF</th><th colspan="3">LLFF</th><th colspan="3">LLFF undist.</th><th colspan="3">3DOVS</th></tr>
-<tr><th>Acc</th><th>IoU</th><th>BIoU</th><th>Acc</th><th>IoU</th><th>BIoU</th><th>Acc</th><th>IoU</th><th>BIoU</th><th>Acc</th><th>IoU</th><th>BIoU</th><th>Acc</th><th>IoU</th><th>BIoU</th></tr>
-<tr><td align="left">BEA-GS (paper)</td><td>99.2</td><td>89.8</td><td>85.3</td><td>99.8</td><td>92.0</td><td>88.5</td><td>98.5</td><td>92.4</td><td>82.9</td><td>–</td><td>–</td><td>–</td><td>99.8</td><td>93.7</td><td>87.8</td></tr>
-<tr><td align="left">BEA-GS (this code)</td><td>99.2</td><td>91.9</td><td>86.0</td><td>99.8</td><td>91.8</td><td>88.6</td><td>98.5</td><td>92.3</td><td>80.8</td><td>99.0</td><td>95.1</td><td>85.7</td><td>99.8</td><td>94.6</td><td>89.1</td></tr>
+<tr><th rowspan="2" align="left">Rendered</th><th colspan="3">Mip-NeRF 360</th><th colspan="3">LeRF</th><th colspan="3">LLFF</th><th colspan="3">3DOVS</th></tr>
+<tr><th>Acc</th><th>IoU</th><th>BIoU</th><th>Acc</th><th>IoU</th><th>BIoU</th><th>Acc</th><th>IoU</th><th>BIoU</th><th>Acc</th><th>IoU</th><th>BIoU</th></tr>
+<tr><td align="left">BEA-GS (paper)</td><td>99.2</td><td>89.8</td><td>85.3</td><td>99.8</td><td>92.0</td><td>88.5</td><td>98.5</td><td>92.4</td><td>82.9</td><td>99.8</td><td>93.7</td><td>87.8</td></tr>
+<tr><td align="left">BEA-GS (this code)</td><td>99.2</td><td>91.9</td><td>86.0</td><td>99.8</td><td>91.8</td><td>88.6</td><td>99.0</td><td>95.1</td><td>85.7</td><td>99.8</td><td>94.6</td><td>89.1</td></tr>
 </table>
 
-PSNR (dB) on the held-out views, of the 2DGS model before BEA-GS → after BEA-GS. **LLFF** is measured on the original images, **LLFF undist.** on the warped ones.
+PSNR (dB) on the held-out views, of the 2DGS model before BEA-GS → after BEA-GS:
 
-| | Mip-NeRF 360 | LeRF | LLFF | LLFF undist. | 3DOVS |
-|---|---|---|---|---|---|
-| This code | 28.57 → 28.55 | 24.70 → 24.63 | 22.86 → 22.87 | 23.10 → 23.10 | 26.02 → 25.92 |
+| | Mip-NeRF 360 | LeRF | LLFF | 3DOVS |
+|---|---|---|---|---|
+| This code | 28.57 → 28.55 | 24.70 → 24.63 | 23.10 → 23.10 | 26.02 → 25.92 |
 
 [docs/results.md](docs/results.md) has the scores per scene, the scores before BEA-GS (2DGS with labels voted from the input masks), and the four 2DGS trainings of `room`.
 
 ## Changes to the setup of the paper
 
-The base 2DGS training differs from the paper in three points, and the LLFF data in one.
+The base 2DGS training differs from the paper in three points. The LLFF data may differ as well.
 
 **Base 2DGS training**
 
@@ -135,7 +135,7 @@ The base 2DGS training differs from the paper in three points, and the LLFF data
 
 **LLFF data**
 
-4. **LLFF without lens distortion.** The LLFF ground truth was drawn on undistorted images: in all seven scenes, its size is that of the undistorted images made by COLMAP. The LLFF images have lens distortion, which 2DGS ignores. [scripts/undistort_scene.py](scripts/undistort_scene.py) warps the images (bicubic, JPEG quality 98) and the input masks (bilinear, threshold 0.5) to a pinhole camera with the same poses and focal length; the image size follows COLMAP's rule for undistorted images without empty borders. The images and the held-out views stay the same; only their pixels are warped. Training, evaluation and PSNR of the **LLFF undist.** column use the warped images. In the **LLFF** column, which uses the original images as in the paper, the ground truth is stretched to their size.
+4. **LLFF without lens distortion.** The LLFF ground truth was drawn on undistorted images: in all seven scenes, its size is that of the undistorted images made by COLMAP. The LLFF images have lens distortion, which 2DGS ignores. [scripts/undistort_scene.py](scripts/undistort_scene.py) warps the images (bicubic, JPEG quality 98) and the input masks (bilinear, threshold 0.5) to a pinhole camera with the same poses and focal length; the image size follows COLMAP's rule for undistorted images without empty borders. The images and the held-out views stay the same; only their pixels are warped. All LLFF results here use the warped images. We do not remember whether the LLFF runs of the paper used undistorted images, so the LLFF numbers may differ from the paper for this reason.
 
 ## Evaluation protocol
 

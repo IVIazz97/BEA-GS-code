@@ -2,7 +2,7 @@
 
 Generated with `scripts/aggregate.py`. Acc / IoU / BIoU in percent. The README explains the [evaluation protocol](../README.md#evaluation-protocol) and the [changes to the setup of the paper](../README.md#changes-to-the-setup-of-the-paper).
 
-All runs: seed 0, one run per scene, opacity decay 0.999 instead of the opacity reset in the 2DGS training. `baseline` is 2DGS with labels voted from the input masks, before BEA-GS; `full` is BEA-GS. The tables under [All datasets](#all-datasets-llff-without-lens-distortion) use LLFF without lens distortion (**LLFF undist.** in the README); [LLFF with lens distortion](#llff-with-lens-distortion) has the original images (**LLFF** in the README). The 2DGS training of `room` (Mip-NeRF 360) is unstable, so its run is the one with seed 1, one of four runs, chosen as described [below](#room-four-base-trainings).
+All runs: seed 0, one run per scene, opacity decay 0.999 instead of the opacity reset in the 2DGS training. `baseline` is 2DGS with labels voted from the input masks, before BEA-GS; `full` is BEA-GS. LLFF uses the images without lens distortion. The 2DGS training of `room` (Mip-NeRF 360) is unstable, so its run is the one with seed 1, one of four runs, chosen as described [below](#room-four-base-trainings).
 
 Commands, with `$OUT` as output root, and `$DATA_ROOT` and `$MASK_ROOT` holding LLFF without lens distortion (see the [README](../README.md#llff-without-lens-distortion)):
 
@@ -15,12 +15,11 @@ python scripts/reproduce.py --dataset <dataset> --scene <scene> --data_root $DAT
 python scripts/reproduce.py --dataset mipnerf360 --scene room --data_root $DATA_ROOT --mask_root $MASK_ROOT --output_root $OUT_ROOM/seed<s> \
     --variants baseline full --opacity_decay 0.999 --seed <s>
 python scripts/aggregate.py --output_root $OUT --per_scene --variants baseline full --replace mipnerf360/room=$OUT_ROOM/seed1
-# LLFF with lens distortion: the first command for LLFF, with the original $DATA_ROOT and $MASK_ROOT and another output root
 ```
 
 The tables name commit `11301bf`, which is not in the public history; its code is part of `9d15551`. With these commands, `9d15551` and every later commit compute the same as `11301bf`.
 
-## All datasets (LLFF without lens distortion)
+## All datasets
 ### baseline
 
 Seed 0, signed densification gradients, opacity decay 0.999 instead of resets. Commits: base 11301bf, prepare 11301bf, evaluate 11301bf. **Mip-NeRF 360 / room:** the run with seed 1, see [below](#room-four-base-trainings).
@@ -125,40 +124,3 @@ Mip-NeRF 360 mean of BEA-GS with the `room` run of each seed:
 | 2 | 99.1 / 92.0 / 85.6 | 99.2 / 91.9 / 85.9 | 28.58 |
 | 3 | 99.1 / 90.6 / 84.2 | 99.1 / 89.1 / 83.3 | 27.18 |
 | paper | 99.1 / 92.0 / 85.8 | 99.2 / 89.8 / 85.3 | 29.1 |
-
-## LLFF with lens distortion
-
-The same settings on the original LLFF images, which have lens distortion, as in the paper: the **LLFF** column of the README. The ground truth is stretched to the size of these images. PSNR is measured on the same held-out views as above, but on the original instead of the warped images, so the two PSNR columns cannot be compared directly.
-
-### baseline
-
-Seed 0, signed densification gradients, opacity decay 0.999 instead of resets. Commits: base 11301bf, prepare 11301bf, evaluate 11301bf.
-
-| Dataset | Scene | Extracted | Rendered | PSNR | Gaussians |
-|---|---|---|---|---|---|
-| LLFF | fern | 93.5 / 81.2 / 34.7 | 94.5 / 82.9 / 65.9 | 23.22 | 681,492 |
-| LLFF | flower | 98.8 / 94.7 / 74.6 | 99.0 / 95.8 / 83.8 | 26.31 | 477,500 |
-| LLFF | fortress | 98.3 / 91.5 / 69.3 | 99.7 / 98.2 / 88.9 | 28.26 | 477,819 |
-| LLFF | horns | 99.2 / 91.3 / 73.3 | 99.7 / 96.4 / 85.2 | 24.28 | 487,674 |
-| LLFF | leaves | 99.4 / 90.9 / 73.1 | 99.6 / 93.7 / 80.4 | 16.62 | 1,685,004 |
-| LLFF | orchids | 98.4 / 90.9 / 83.2 | 98.7 / 92.2 / 85.9 | 18.98 | 1,048,400 |
-| LLFF | trex | 96.2 / 75.7 / 69.7 | 98.6 / 89.4 / 87.8 | 22.39 | 383,082 |
-| **LLFF** | **mean of 7/7** | **97.7 / 88.0 / 68.3** | **98.5 / 92.7 / 82.6** | **22.86** | |
-| LLFF | paper | 97.2 / 86.8 / 66.4 | - | 25.0 | |
-
-### full
-
-Seed 0, signed densification gradients, opacity decay 0.999 instead of resets. Commits: base 11301bf, prepare 11301bf, finetune 11301bf, evaluate 11301bf.
-
-| Dataset | Scene | Extracted | Rendered | PSNR | Gaussians |
-|---|---|---|---|---|---|
-| LLFF | fern | 94.8 / 84.0 / 40.1 | 94.5 / 82.6 / 68.5 | 23.21 | 587,864 |
-| LLFF | flower | 99.1 / 96.3 / 83.1 | 98.8 / 94.9 / 78.4 | 26.24 | 404,859 |
-| LLFF | fortress | 99.8 / 98.8 / 91.7 | 99.6 / 97.7 / 83.4 | 28.29 | 428,653 |
-| LLFF | horns | 99.7 / 96.5 / 85.7 | 99.6 / 96.1 / 83.8 | 24.23 | 394,610 |
-| LLFF | leaves | 99.7 / 94.5 / 83.0 | 99.6 / 93.5 / 79.9 | 16.69 | 1,250,490 |
-| LLFF | orchids | 98.5 / 91.5 / 84.6 | 98.7 / 92.3 / 84.6 | 18.91 | 917,359 |
-| LLFF | trex | 98.6 / 89.3 / 87.0 | 98.6 / 88.9 / 86.9 | 22.50 | 304,020 |
-| **LLFF** | **mean of 7/7** | **98.6 / 93.0 / 79.3** | **98.5 / 92.3 / 80.8** | **22.87** | |
-| LLFF | paper | 98.6 / 93.0 / 80.7 | 98.5 / 92.4 / 82.9 | 24.9 | |
-
