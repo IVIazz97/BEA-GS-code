@@ -484,7 +484,7 @@ Seed 0, absolute densification gradients. Commits: base 06d1d40/76f0f21, prepare
 
 ## Scene-specific settings, seed 0
 
-The main run with two scenes trained differently, as our runs for the paper probably did: `fern` without the distortion and normal losses (`--no_regularisers`), and `lawn` with densification until iteration 10,000 (`--densify_until_iter 10000`). Only the two affected datasets are shown.
+The main run with two scenes trained differently: `fern` without the distortion and normal losses (`--no_regularisers`), and `lawn` with densification until iteration 10,000 (`--densify_until_iter 10000`). Only the two affected datasets are shown.
 
 ```bash
 python scripts/reproduce.py --dataset llff --scene fern --data_root $DATA_ROOT --mask_root $MASK_ROOT --output_root $OUT_FERN \

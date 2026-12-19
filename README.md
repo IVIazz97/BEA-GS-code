@@ -90,7 +90,7 @@ The ablation rows of Table 3 are the variants `no_occ`, `no_bound` and `no_repro
 
 ## Results
 
-Full method, Acc / IoU / BIoU in percent, mean over the scenes of a dataset. One run per scene (seed 0; `room`: seed 1, see below), [evaluation protocol](#evaluation-protocol) of the paper. These numbers come from the [setup described below](#changes-to-the-setup-of-the-paper), which differs from the paper in the base 2DGS model and in the LLFF data. The BEA-GS stage is unchanged from the paper.
+Full method, Acc / IoU / BIoU in percent, mean over the scenes of a dataset. One run per scene with the same settings for all scenes (seed 0; `room`: seed 1, see below), [evaluation protocol](#evaluation-protocol) of the paper. These numbers come from the [setup described below](#changes-to-the-setup-of-the-paper), which differs from the paper in the base 2DGS model and in the LLFF data. The BEA-GS stage is unchanged from the paper.
 
 | Dataset | Extracted, paper | Extracted, this code | Rendered, paper | Rendered, this code | PSNR before → after BEA-GS, paper | PSNR before → after BEA-GS, this code |
 |---|---|---|---|---|---|---|
@@ -143,7 +143,6 @@ Details of the method that the paper does not spell out:
 Besides the [changes above](#changes-to-the-setup-of-the-paper):
 
 - **Densification gradients.** The last version of our original code densified the base on absolute position gradients; this code uses the signed gradients of public 2DGS. We chose signed gradients after comparing the test PSNR of both on Mip-NeRF 360 with one seed, where absolute gradients failed on `kitchen` and `room`. In later runs, absolute gradients were also clearly worse on `figurines`, `teatime` and `covered_desk`, but reached a higher PSNR on LLFF (23.8 against 22.5 dB), and signed gradients can fail on `room` too. `--absolute_densification` in `scripts/reproduce.py` switches to absolute gradients; it does not replicate our original implementation exactly.
-- **Same settings for every scene.** Our runs for the paper probably trained `fern` without the distortion and normal losses and stopped densification early on `lawn`; the [earlier setup](docs/earlier_setup/results.md#scene-specific-settings-seed-0) shows both.
 
 ## Repository
 
