@@ -95,7 +95,7 @@ python scripts/aggregate.py --output_root $OUTPUT_ROOT --variants baseline full 
 
 Finished stages are skipped. The script stops if a finished stage was made with other settings, so every configuration needs its own output root. Parallel runs on one machine need different `--port` values.
 
-For the [Results](#results), run every scene of [configs/datasets.json](configs/datasets.json) this way, and LLFF twice: with the original images and with the images [without lens distortion](#llff-without-lens-distortion), each in its own output root. For `room` (Mip-NeRF 360), run four seeds and keep the one chosen as described [below](#changes-to-the-setup-of-the-paper). [docs/results.md](docs/results.md) lists the commands.
+For the [Results](#results), run every scene of [configs/datasets.json](configs/datasets.json) this way, and LLFF twice, once for each LLFF column: with the original images and with the images [without lens distortion](#llff-without-lens-distortion), each in its own output root. For `room` (Mip-NeRF 360), run four seeds and keep the one chosen as described [below](#changes-to-the-setup-of-the-paper). [docs/results.md](docs/results.md) lists the commands.
 
 ## Results
 
