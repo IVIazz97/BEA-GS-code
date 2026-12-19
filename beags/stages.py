@@ -13,6 +13,7 @@ import numpy as np
 import torch
 
 from arguments import PipelineParams
+from beags.provenance import read_config
 from scene import GaussianModel, Scene
 
 
@@ -25,8 +26,11 @@ def read_model_args(base_path):
     return args
 
 
-def default_pipeline():
-    return PipelineParams(ArgumentParser())
+def default_pipeline(base_path):
+    """Pipeline settings for rendering a base model: the defaults, with the near plane the base was trained with."""
+    pipe = PipelineParams(ArgumentParser())
+    pipe.near_plane = read_config(base_path).get("near_plane", 0.2)  # bases made before the setting existed used 0.2
+    return pipe
 
 
 def load_base(base_path, iteration=30_000, data_device="cuda"):

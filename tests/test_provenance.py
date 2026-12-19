@@ -42,3 +42,11 @@ def test_table_refuses_mixed_settings():
         with pytest.raises(ValueError, match="differ in"):
             describe({"a": result(finetune=ft), "b": other}, "full")
     assert "finetune" not in describe({"a": result()}, "baseline")
+
+
+def test_later_stages_render_with_the_near_plane_of_the_base(tmp_path):
+    from beags.stages import default_pipeline
+    write_config(tmp_path, Namespace(seed=0))
+    assert default_pipeline(tmp_path).near_plane == 0.2
+    write_config(tmp_path, Namespace(seed=0, near_plane=0.01))
+    assert default_pipeline(tmp_path).near_plane == 0.01

@@ -170,7 +170,8 @@ __global__ void preprocessCUDA(int P, int D, int M,
 	float4* normal_opacity,
 	const dim3 grid,
 	uint32_t* tiles_touched,
-	bool prefiltered)
+	bool prefiltered,
+	const float near_clip)
 {
 	auto idx = cg::this_grid().thread_rank();
 	if (idx >= P)
@@ -183,7 +184,7 @@ __global__ void preprocessCUDA(int P, int D, int M,
 
 	// Perform near culling, quit if outside.
 	float3 p_view;
-	if (!in_frustum(idx, orig_points, viewmatrix, projmatrix, prefiltered, p_view))
+	if (!in_frustum(idx, orig_points, viewmatrix, projmatrix, prefiltered, near_clip, p_view))
 		return;
 	
 	// Compute transformation matrix
@@ -270,6 +271,7 @@ renderCUDA(
 	const float* __restrict__ bg_color,
 	const int* __restrict__ pixel_labels,
 	const int* __restrict__ gaussian_labels,
+	const float near_clip,
 	float* __restrict__ out_color,
 	float* __restrict__ out_others)
 {
@@ -374,7 +376,7 @@ renderCUDA(
 			// compute intersection and depth
 			float rho = min(rho3d, rho2d);
 			float depth = (rho3d <= rho2d) ? (s.x * Tw.x + s.y * Tw.y) + Tw.z : Tw.z; 
-			if (depth < near_n) continue;
+			if (depth < near_clip) continue;
 			float4 nor_o = collected_normal_opacity[j];
 			float normal[3] = {nor_o.x, nor_o.y, nor_o.z};
 			float opa = nor_o.w;
@@ -402,7 +404,8 @@ renderCUDA(
 			// Render depth distortion map
 			// Efficient implementation of distortion loss, see 2DGS' paper appendix.
 			float A = 1-T;
-			float m = far_n / (far_n - near_n) * (1 - near_n / depth);
+			// depths below near_n (drawn only with a smaller near plane) map like near_n, so the loss stays bounded
+			float m = far_n / (far_n - near_n) * (1 - near_n / max(depth, near_n));
 			distortion += (m * m * A + M2 - 2 * m * M1) * w;
 			D  += depth * w;
 			M1 += m * w;
@@ -471,6 +474,7 @@ void FORWARD::render(
 	const float* bg_color,
 	const int* pixel_labels,
 	const int* gaussian_labels,
+	const float near_clip,
 	float* out_color,
 	float* out_others)
 {
@@ -489,6 +493,7 @@ void FORWARD::render(
 		bg_color,
 		pixel_labels,
 		gaussian_labels,
+		near_clip,
 		out_color,
 		out_others);
 }
@@ -517,7 +522,8 @@ void FORWARD::preprocess(int P, int D, int M,
 	float4* normal_opacity,
 	const dim3 grid,
 	uint32_t* tiles_touched,
-	bool prefiltered)
+	bool prefiltered,
+	const float near_clip)
 {
 	preprocessCUDA<NUM_CHANNELS> << <(P + 255) / 256, 256 >> > (
 		P, D, M,
@@ -544,6 +550,7 @@ void FORWARD::preprocess(int P, int D, int M,
 		normal_opacity,
 		grid,
 		tiles_touched,
-		prefiltered
+		prefiltered,
+		near_clip
 		);
 }

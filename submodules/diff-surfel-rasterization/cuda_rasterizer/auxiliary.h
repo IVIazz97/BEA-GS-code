@@ -35,6 +35,7 @@
 // #define FAR_PLANE 100.0
 #define DETACH_WEIGHT 0
 
+// near_n is the depth that the distortion loss maps to 0. It is also the default near plane, which is a setting.
 __device__ const float near_n = 0.2;
 __device__ const float far_n = 100.0;
 __device__ const float FilterSize = 0.707106; // sqrt(2) / 2
@@ -188,6 +189,7 @@ __forceinline__ __device__ bool in_frustum(int idx,
 	const float* viewmatrix,
 	const float* projmatrix,
 	bool prefiltered,
+	float near_clip,
 	float3& p_view)
 {
 	float3 p_orig = { orig_points[3 * idx], orig_points[3 * idx + 1], orig_points[3 * idx + 2] };
@@ -198,7 +200,7 @@ __forceinline__ __device__ bool in_frustum(int idx,
 	float3 p_proj = { p_hom.x * p_w, p_hom.y * p_w, p_hom.z * p_w };
 	p_view = transformPoint4x3(p_orig, viewmatrix);
 
-	if (p_view.z <= 0.2f)// || ((p_proj.x < -1.3 || p_proj.x > 1.3 || p_proj.y < -1.3 || p_proj.y > 1.3)))
+	if (p_view.z <= near_clip)// || ((p_proj.x < -1.3 || p_proj.x > 1.3 || p_proj.y < -1.3 || p_proj.y > 1.3)))
 	{
 		if (prefiltered)
 		{

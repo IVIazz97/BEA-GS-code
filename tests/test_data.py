@@ -94,7 +94,7 @@ def test_boundary_includes_the_image_border():
     assert mask_boundary(np.ones((100, 100), bool)).sum() == 100 ** 2 - 94 ** 2
 
 
-def test_averaging_rules():
+def test_averaging_rule():
     empty, full = np.zeros((50, 50), bool), np.zeros((50, 50), bool)
     full[10:30, 10:30] = True
     half = full.copy()
@@ -105,10 +105,9 @@ def test_averaging_rules():
         {**score_pair(full, empty), "has_extracted_gt": True},
         {**score_pair(half, full), "has_extracted_gt": False},
     ]
-    assert average(rows, "paper")["iou"] == pytest.approx(2 / 3) and average(rows, "paper")["pairs"] == 3
-    assert average(rows, "strict")["iou"] == pytest.approx(0.75) and average(rows, "strict")["pairs"] == 2
+    assert average(rows)["iou"] == pytest.approx(2 / 3) and average(rows)["pairs"] == 3
     with pytest.raises(ValueError):
-        average(rows[1:3], "strict")
+        average(rows[3:])
 
 
 # --- id matching ----------------------------------------------------------------------------------------------------

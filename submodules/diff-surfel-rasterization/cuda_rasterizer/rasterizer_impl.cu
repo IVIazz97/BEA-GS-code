@@ -62,7 +62,7 @@ __global__ void checkFrustum(int P,
 		return;
 
 	float3 p_view;
-	present[idx] = in_frustum(idx, orig_points, viewmatrix, projmatrix, false, p_view);
+	present[idx] = in_frustum(idx, orig_points, viewmatrix, projmatrix, false, near_n, p_view);
 }
 
 // Generates one key/value pair for all Gaussian / tile overlaps. 
@@ -215,6 +215,7 @@ int CudaRasterizer::Rasterizer::forward(
 	const float* cam_pos,
 	const float tan_fovx, float tan_fovy,
 	const bool prefiltered,
+	const float near_clip,
 	const int* pixel_labels,
 	const int* gaussian_labels,
 	float* out_color,
@@ -272,7 +273,8 @@ int CudaRasterizer::Rasterizer::forward(
 		geomState.normal_opacity,
 		tile_grid,
 		geomState.tiles_touched,
-		prefiltered
+		prefiltered,
+		near_clip
 	), debug)
 
 	// Compute prefix sum over full list of touched tile counts by Gaussians
@@ -339,6 +341,7 @@ int CudaRasterizer::Rasterizer::forward(
 		background,
 		pixel_labels,
 		gaussian_labels,
+		near_clip,
 		out_color,
 		out_others), debug)
 
@@ -370,6 +373,7 @@ void CudaRasterizer::Rasterizer::backward(
 	const float* dL_depths,
 	const int* pixel_labels,
 	const int* gaussian_labels,
+	const float near_clip,
 	float* dL_dmean2D,
 	float* dL_dmean2D_abs,
 	float* dL_dnormal,
@@ -422,6 +426,7 @@ void CudaRasterizer::Rasterizer::backward(
 		dL_depths,
 		pixel_labels,
 		gaussian_labels,
+		near_clip,
 		dL_dtransMat,
 		(float3*)dL_dmean2D,
 		(float2*)dL_dmean2D_abs,

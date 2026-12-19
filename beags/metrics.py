@@ -35,21 +35,14 @@ def score_pair(pred, gt):
     }
 
 
-def average(rows, rule):
-    """Mean over the (view, object) rows of one scene and one metric family.
+def average(rows):
+    """Mean over the (view, object) rows of one scene and one metric family, as in the paper.
 
     Every row needs the keys of `score_pair` and `has_extracted_gt`, which tells whether its view has an
-    occlusion-free ground truth. Two rules are supported, and both are always reported:
-
-    * "paper":  only views with extracted GT. An object absent from the GT scores 1 if nothing is predicted, else 0.
-    * "strict": all views with GT. Objects absent from the GT are skipped.
+    occlusion-free ground truth. Only views with extracted GT are used. For an object absent from the GT,
+    IoU and BIoU are 1 if nothing is predicted, else 0; Acc is the usual pixel accuracy.
     """
-    if rule == "paper":
-        rows = [r for r in rows if r["has_extracted_gt"]]
-    elif rule == "strict":
-        rows = [r for r in rows if r["gt_pixels"] > 0]
-    else:
-        raise ValueError(f"unknown averaging rule {rule!r}")
+    rows = [r for r in rows if r["has_extracted_gt"]]
     if not rows:
-        raise ValueError(f"no mask left to average under the rule {rule!r}")
+        raise ValueError("no view with extracted ground truth to average over")
     return {**{m: float(np.mean([r[m] for r in rows])) for m in METRICS}, "pairs": len(rows)}

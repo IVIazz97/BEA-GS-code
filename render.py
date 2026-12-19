@@ -9,6 +9,7 @@
 # For inquiries contact  george.drettakis@inria.fr
 #
 
+import json
 import torch
 from scene import Scene
 import os
@@ -47,6 +48,9 @@ if __name__ == "__main__":
 
 
     dataset, iteration, pipe = model.extract(args), args.iteration, pipeline.extract(args)
+    config = os.path.join(args.model_path, "config.json")
+    if os.path.exists(config):  # cfg_args has no pipeline settings; render with the near plane of training
+        pipe.near_plane = json.load(open(config)).get("near_plane", 0.2)
     gaussians = GaussianModel(dataset.sh_degree)
     scene = Scene(dataset, gaussians, load_iteration=iteration, shuffle=False)
     bg_color = [1,1,1] if dataset.white_background else [0, 0, 0]

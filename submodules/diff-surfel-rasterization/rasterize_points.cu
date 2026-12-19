@@ -68,6 +68,7 @@ RasterizeGaussiansCUDA(
 	const int degree,
 	const torch::Tensor& campos,
 	const bool prefiltered,
+	const float near_clip,
 	const torch::Tensor& pixel_labels,
 	const torch::Tensor& gaussian_labels,
 	const bool debug)
@@ -77,6 +78,7 @@ RasterizeGaussiansCUDA(
   }
 
   
+  if (!(near_clip > 0.0f)) AT_ERROR("near_plane must be positive");
   const int P = means3D.size(0);
   const int H = image_height;
   const int W = image_width;
@@ -151,6 +153,7 @@ RasterizeGaussiansCUDA(
 		tan_fovx,
 		tan_fovy,
 		prefiltered,
+		near_clip,
 		pixel_labels_ptr,
 		gaussian_labels_ptr,
 		out_color.contiguous().data<float>(),
@@ -187,6 +190,7 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
 	const torch::Tensor& pixel_labels,
 	const torch::Tensor& gaussian_labels,
 	const bool abs_grad,
+	const float near_clip,
 	const bool debug) 
 {
 
@@ -205,6 +209,7 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
   CHECK_INPUT(imageBuffer);
   CHECK_INPUT(geomBuffer);
 
+  if (!(near_clip > 0.0f)) AT_ERROR("near_plane must be positive");
   const int P = means3D.size(0);
   const int H = dL_dout_color.size(1);
   const int W = dL_dout_color.size(2);
@@ -263,6 +268,7 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
 	  dL_dout_others.contiguous().data<float>(),
 	  pixel_labels_ptr,
 	  gaussian_labels_ptr,
+	  near_clip,
 	  dL_dmeans2D.contiguous().data<float>(),
 	  abs_grad ? dL_dmeans2D_abs.data_ptr<float>() : nullptr,
 	  dL_dnormal.contiguous().data<float>(),  

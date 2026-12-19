@@ -71,7 +71,7 @@ def model(p):
                            active_sh_degree=0, get_features=None)
 
 
-PIPE = SimpleNamespace(compute_cov3D_python=False, convert_SHs_python=False, depth_ratio=0.0, abs_grad=False)
+PIPE = SimpleNamespace(compute_cov3D_python=False, convert_SHs_python=False, depth_ratio=0.0, abs_grad=False, near_plane=0.2)
 
 
 @pytest.mark.parametrize("num_labels", [3, 4, 7])
@@ -181,3 +181,58 @@ def test_invalid_labels_raise():
             rasterize(cam, p, pixel_labels=a, gaussian_labels=b)
     with pytest.raises(ValueError):
         rasterize(cam, p, pixel_labels=pixels)
+
+
+def near_scene():
+    """The random splats, plus one large splat 0.05 in front of the camera."""
+    splats = random_splats()
+    extra = {"xyz": [[0.0, 0.0, 0.05]], "scale": [[0.02, 0.02]], "rot": [[1.0, 0, 0, 0]], "opacity": [[0.6]], "color": [[1.0, 0, 0]]}
+    return {k: torch.cat([v, torch.tensor(extra[k])]) for k, v in splats.items()}
+
+
+def test_near_plane_has_no_effect_without_close_splats():
+    default, explicit = reference_outputs(), reference_outputs(near_plane=0.01)
+    for k in default:
+        if k.startswith("grad_"):  # summed with float atomics, so the order of additions varies
+            close(explicit[k], default[k], 1e-5)
+        else:
+            assert torch.equal(default[k], explicit[k]), k
+
+
+def test_near_plane_decides_whether_a_close_splat_is_drawn():
+    cam = TestCamera()
+    for near, drawn in ((0.2, False), (0.01, True)):
+        p = to_leaves(near_scene())
+        color, radii, _ = rasterize(cam, p, near_plane=near)
+        assert (radii[-1] > 0) == drawn
+        grad = torch.autograd.grad(color.sum(), p["opacity"])[0][-1]
+        assert (grad != 0) == drawn
+
+
+def test_near_plane_gradient_equals_finite_differences():
+    cam, splats = TestCamera(), near_scene()
+    weights = torch.rand(3, cam.image_height, cam.image_width, generator=torch.Generator().manual_seed(5)).cuda()
+    def loss(opacity):
+        p = to_leaves({**splats, "opacity": opacity})
+        return (rasterize(cam, p, near_plane=0.01)[0] * weights).sum(), p
+    value, p = loss(splats["opacity"])
+    analytic = torch.autograd.grad(value, p["opacity"])[0][-1, 0]
+    step, shifted = 1e-2, splats["opacity"].clone()
+    shifted[-1] += step
+    plus = loss(shifted)[0]
+    shifted[-1] -= 2 * step
+    numeric = (plus - loss(shifted)[0]) / (2 * step)
+    assert abs(float(analytic) - float(numeric)) <= 1e-2 * abs(float(numeric))
+
+
+def test_invalid_near_plane_raises():
+    cam, p = TestCamera(), to_leaves(random_splats())
+    for near in (0.0, -1.0):
+        with pytest.raises(RuntimeError, match="near_plane"):
+            rasterize(cam, p, near_plane=near)
+
+
+def test_distortion_stays_bounded_in_front_of_the_old_near_plane():
+    # unclamped, the close splat would map to depth -3 and the distortion would reach about 4
+    _, _, maps = rasterize(TestCamera(), to_leaves(near_scene()), near_plane=0.01)
+    assert maps[1].max() > 0.5 and maps[6].max() <= 1.0

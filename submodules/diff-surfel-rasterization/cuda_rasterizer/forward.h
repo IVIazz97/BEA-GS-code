@@ -47,7 +47,8 @@ namespace FORWARD
 		float4* normal_opacity,
 		const dim3 grid,
 		uint32_t* tiles_touched,
-		bool prefiltered);
+		bool prefiltered,
+		float near_clip);
 
 	// Main rasterization method.
 	void render(
@@ -66,6 +67,7 @@ namespace FORWARD
 		const float* bg_color,
 		const int* pixel_labels,
 		const int* gaussian_labels,
+		float near_clip,
 		float* out_color,
 		float* out_others);
 }

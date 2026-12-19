@@ -35,6 +35,7 @@ RasterizeGaussiansCUDA(
 	const int degree,
 	const torch::Tensor& campos,
 	const bool prefiltered,
+	const float near_clip,
 	const torch::Tensor& pixel_labels,
 	const torch::Tensor& gaussian_labels,
 	const bool debug);
@@ -65,6 +66,7 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor, torch::Te
 	const torch::Tensor& pixel_labels,
 	const torch::Tensor& gaussian_labels,
 	const bool abs_grad,
+	const float near_clip,
 	const bool debug);
 		
 torch::Tensor markVisible(

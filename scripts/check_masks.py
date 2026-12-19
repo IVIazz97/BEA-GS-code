@@ -53,7 +53,7 @@ def main(args):
         "gt_extracted": len(extracted.files), "gt_in_test": sum(n in test for n in gt.files),
         "gt_unregistered": [n for n in gt.files if n not in files], "train_without_sam2": sum(n not in sam for n in names if n not in test),
         "labels": sam.num_labels, "gt_labels": gt.num_labels, "camera_model": camera.model, "size": [width, height], "id_map": id_map,
-        "input_mask_scores": average(rows, "strict") if rows else None,
+        "input_mask_scores": average(rows) if any(r["has_extracted_gt"] for r in rows) else None,
     }
     print(json.dumps({f"{args.dataset}/{args.scene}": result}))
 

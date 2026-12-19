@@ -56,6 +56,7 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
         pixel_labels=pixel_labels,
         gaussian_labels=gaussian_labels,
         abs_grad=pipe.abs_grad,
+        near_plane=pipe.near_plane,
     )
 
     rasterizer = GaussianRasterizer(raster_settings=raster_settings)

@@ -67,7 +67,7 @@ def main(args):
     if len(labels) != len(gaussians.get_xyz):
         raise ValueError("the number of labels differs from the number of Gaussians")
 
-    pipe, gt, extracted = default_pipeline(), MaskFolder(args.gt_masks), MaskFolder(args.gt_masks_extracted)
+    pipe, gt, extracted = default_pipeline(args.base_path), MaskFolder(args.gt_masks), MaskFolder(args.gt_masks_extracted)
     if gt.num_labels != extracted.num_labels or set(extracted.files) - set(gt.files):
         raise ValueError("the two ground-truth folders do not describe the same objects and views")
     id_map = {g: g for g in range(1, gt.num_labels)}
@@ -89,7 +89,7 @@ def main(args):
 
     result = {
         "config": make_config(args, inputs), "id_map": id_map, "gaussians": len(labels), **test_psnr(scene.getTestCameras(), gaussians, pipe),
-        "summary": {f: {rule: average(r, rule) for rule in ("paper", "strict")} for f, r in rows.items()}, "rows": rows,
+        "summary": {f: average(r) for f, r in rows.items()}, "rows": rows,
     }
     output.write_text(json.dumps(result, indent=1))
     print(json.dumps({k: v for k, v in result.items() if k not in ("rows", "config")}, indent=1))

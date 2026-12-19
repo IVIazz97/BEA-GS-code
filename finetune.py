@@ -34,7 +34,7 @@ def main(args):
     out.mkdir(parents=True, exist_ok=True)
 
     scene, gaussians = load_base(args.base_path, args.base_iteration)
-    cameras, pipe, background = scene.getTrainCameras(), default_pipeline(), torch.zeros(3, device="cuda")
+    cameras, pipe, background = scene.getTrainCameras(), default_pipeline(args.base_path), torch.zeros(3, device="cuda")
     labels = torch.from_numpy(np.load(prep / "gaussian_labels.npy")).int().cuda()
     if len(labels) != len(gaussians.get_xyz):
         raise ValueError("the number of labels differs from the number of Gaussians")

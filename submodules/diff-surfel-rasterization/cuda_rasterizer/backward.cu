@@ -159,6 +159,7 @@ renderCUDA(
 	const float* __restrict__ dL_depths,
 	const int* __restrict__ pixel_labels,
 	const int* __restrict__ gaussian_labels,
+	const float near_clip,
 	float * __restrict__ dL_dtransMat,
 	float3* __restrict__ dL_dmean2D,
 	float2* __restrict__ dL_dmean2D_abs,
@@ -310,7 +311,7 @@ renderCUDA(
 			// compute intersection and depth
 			float rho = min(rho3d, rho2d);
 			float c_d = (rho3d <= rho2d) ? (s.x * Tw.x + s.y * Tw.y) + Tw.z : Tw.z; 
-			if (c_d < near_n) continue;
+			if (c_d < near_clip) continue;
 			float4 nor_o = collected_normal_opacity[j];
 			float normal[3] = {nor_o.x, nor_o.y, nor_o.z};
 			float opa = nor_o.w;
@@ -363,8 +364,8 @@ renderCUDA(
 			float dL_dz = 0.0f;
 			float dL_dweight = 0;
 #if RENDER_AXUTILITY
-			const float m_d = far_n / (far_n - near_n) * (1 - near_n / c_d);
-			const float dmd_dd = (far_n * near_n) / ((far_n - near_n) * c_d * c_d);
+			const float m_d = far_n / (far_n - near_n) * (1 - near_n / max(c_d, near_n));
+			const float dmd_dd = c_d < near_n ? 0.0f : (far_n * near_n) / ((far_n - near_n) * c_d * c_d);
 			if (contributor == median_contributor-1) {
 				dL_dz += dL_dmedian_depth;
 				// dL_dweight += dL_dmax_dweight;
@@ -734,6 +735,7 @@ void BACKWARD::render(
 	const float* dL_depths,
 	const int* pixel_labels,
 	const int* gaussian_labels,
+	const float near_clip,
 	float * dL_dtransMat,
 	float3* dL_dmean2D,
 	float2* dL_dmean2D_abs,
@@ -758,6 +760,7 @@ void BACKWARD::render(
 		dL_depths,
 		pixel_labels,
 		gaussian_labels,
+		near_clip,
 		dL_dtransMat,
 		dL_dmean2D,
 		dL_dmean2D_abs,

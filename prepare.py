@@ -61,7 +61,7 @@ def main(args):
         return
     out.mkdir(parents=True, exist_ok=True)
     scene, gaussians = load_base(args.base_path, args.base_iteration, data_device="cpu")
-    cameras, pipe, masks, timing = scene.getTrainCameras(), default_pipeline(), MaskFolder(args.masks), {}
+    cameras, pipe, masks, timing = scene.getTrainCameras(), default_pipeline(args.base_path), MaskFolder(args.masks), {}
     missing = [c.image_name for c in cameras if c.image_name not in masks]
     if len(missing) == len(cameras):
         raise ValueError("no training view has a mask: do the file names match the image names?")

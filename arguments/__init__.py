@@ -70,6 +70,7 @@ class PipelineParams(ParamGroup):
         self.compute_cov3D_python = False
         self.depth_ratio = 0.0
         self.abs_grad = False  # densify on absolute instead of signed screen-space gradients
+        self.near_plane = 0.2  # surfels closer to the camera are not drawn
         self.debug = False
         super().__init__(parser, "Pipeline Parameters")
 
@@ -92,6 +93,7 @@ class OptimizationParams(ParamGroup):
 
         self.densification_interval = 100
         self.opacity_reset_interval = 3000
+        self.opacity_decay = 1.0  # below 1: no opacity reset; opacity times this factor per use of a Gaussian while densifying
         self.densify_from_iter = 500
         self.densify_until_iter = 15_000
         self.densify_grad_threshold = 0.0002

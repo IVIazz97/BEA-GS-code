@@ -85,6 +85,7 @@ class _RasterizeGaussians(torch.autograd.Function):
             raster_settings.sh_degree,
             raster_settings.campos,
             raster_settings.prefiltered,
+            raster_settings.near_plane,
             *_label_args(raster_settings),
             raster_settings.debug
         )
@@ -139,6 +140,7 @@ class _RasterizeGaussians(torch.autograd.Function):
                 imgBuffer,
                 *_label_args(raster_settings),
                 raster_settings.abs_grad,
+                raster_settings.near_plane,
                 raster_settings.debug)
 
         # Compute gradients for relevant tensors by invoking backward method
@@ -187,6 +189,9 @@ class GaussianRasterizationSettings(NamedTuple):
     # Return the sum over pixels of absolute instead of signed gradients as the gradient of means2D, which only
     # serves as the densification statistic. All other gradients stay the same.
     abs_grad : bool = False
+    # Surfels and ray intersections closer to the camera than this are not drawn. The distortion loss still maps
+    # depth with the fixed near value 0.2; closer depths count as 0.2 there, so the loss stays bounded.
+    near_plane : float = 0.2
 
 class GaussianRasterizer(nn.Module):
     def __init__(self, raster_settings):

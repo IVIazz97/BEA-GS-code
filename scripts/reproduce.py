@@ -39,6 +39,10 @@ def run(script, *args):
     subprocess.run(command, check=True, cwd=ROOT)
 
 
+# base settings that bases made before they existed do not record; a missing one means the value given here
+OPTIONAL = {"opacity_decay": 1.0, "near_plane": 0.2}
+
+
 def main(args):
     config = json.loads((ROOT / "configs" / "datasets.json").read_text())[args.dataset]
     if args.scene not in config["scenes"]:
@@ -58,11 +62,16 @@ def main(args):
         "source_path": Path(args.data_root).resolve() / args.dataset / args.scene, "images": config["images"],
         "test_list": masks["gt_masks"] if config["test_views"] == "gt_masks" else "", "iterations": 30_000,
         "lambda_dist": 100.0, "lambda_normal": 0.05, "depth_ratio": 0.0, "densify_until_iter": args.densify_until_iter, "seed": args.seed}
+    if args.opacity_decay != 1.0:  # recorded only when used, so that bases made before this option stay reusable
+        settings["opacity_decay"] = args.opacity_decay
+    if args.near_plane != 0.2:  # the same for the near plane; the later stages read it from the base
+        settings["near_plane"] = args.near_plane
     if args.no_regularisers:
         settings.update(lambda_dist=0.0, lambda_normal=0.0)
     switches = {"eval": True, "abs_grad": args.absolute_densification}
     if (base / "config.json").exists():
-        check_config(read_config(base), {**settings, **switches}, None, base)
+        stored = read_config(base)
+        check_config({**OPTIONAL, **stored}, {**OPTIONAL, **settings, **switches}, None, base)
         print(f"{base} is already complete")
     else:
         run("train.py", "-m", base, "--test_iterations", 30_000, "--save_iterations", 30_000, "--port", args.port,
@@ -96,6 +105,9 @@ if __name__ == "__main__":
                         help="densify the base on absolute instead of signed gradients; training is unstable on some scenes")
     parser.add_argument("--no_regularisers", action="store_true", help="train and finetune without the depth distortion and normal losses")
     parser.add_argument("--densify_until_iter", type=int, default=15_000)
+    parser.add_argument("--opacity_decay", type=float, default=1.0,
+                        help="below 1: no opacity reset in the base; the opacity of every Gaussian a view uses is multiplied by this (0.999)")
+    parser.add_argument("--near_plane", type=float, default=0.2, help="surfels closer to the camera than this are not drawn, in all stages")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--port", type=int, default=6009, help="GUI port of train.py; parallel runs on one machine need different ports")
     main(parser.parse_args())

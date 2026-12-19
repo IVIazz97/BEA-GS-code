@@ -20,6 +20,9 @@ NAMES = {"mipnerf360": "Mip-NeRF 360", "lerf": "LeRF", "llff": "LLFF", "3dovs": 
 PER_SCENE = {"source_path", "model_path", "images", "test_list", "port", "ip", "base_path", "prep_path", "masks", "output", "model",
              "gt_masks", "gt_masks_extracted", "id_map", "git_commit", "git_modified", "finished", "inputs"}
 
+# base settings that bases made before they existed do not record
+OPTIONAL = {"opacity_decay": 1.0, "near_plane": 0.2}
+
 
 def stages(result):
     """The configs of all stages behind one metrics file, by stage name."""
@@ -37,14 +40,23 @@ def describe(results, variant):
     for scene, result in results.items():
         for stage, config in stages(result).items():
             commits.setdefault(stage, set()).add((config["git_commit"] or "unknown")[:7] + ("+changes" if config["git_modified"] else ""))
-            own = {k: v for k, v in config.items() if k not in PER_SCENE}
+            own = {**(OPTIONAL if stage == "base" else {}), **{k: v for k, v in config.items() if k not in PER_SCENE}}
             first, reference = settings.setdefault(stage, (scene, own))
             if own != reference:
                 keys = sorted(k for k in {*own, *reference} if own.get(k) != reference.get(k))
                 raise ValueError(f"{variant}: {stage} of {scene} and {first} differ in {keys}")
     base = settings["base"][1]
-    return (f"Seed {base['seed']}, {'absolute' if base['abs_grad'] else 'signed'} densification gradients. Commits: "
+    decay = f", opacity decay {base['opacity_decay']} instead of resets" if base.get("opacity_decay", 1.0) != 1.0 else ""
+    near = f", near plane {base['near_plane']}" if base.get("near_plane", 0.2) != 0.2 else ""
+    return (f"Seed {base['seed']}, {'absolute' if base['abs_grad'] else 'signed'} densification gradients{decay}{near}. Commits: "
             + ", ".join(f"{stage} {'/'.join(sorted(commits[stage]))}" for stage in ("base", "prepare", "finetune", "evaluate") if stage in commits) + ".")
+
+
+def scores(result, family):
+    """Acc, IoU and BIoU of one metrics file; older metrics files nest them one level deeper, under "paper"."""
+    summary = result["summary"][family]
+    summary = summary.get("paper", summary)
+    return [summary[m] for m in ("acc", "iou", "biou")]
 
 
 def cell(values):
@@ -58,7 +70,7 @@ def main(args):
     unknown = set(replaced) - {f"{d}/{s}" for d, c in datasets.items() for s in c["scenes"]}
     if unknown:
         raise ValueError(f"not a scene: {sorted(unknown)}")
-    lines = ["Acc / IoU / BIoU in percent. Rule *paper*: views with extracted GT, absent objects count. Rule *strict*: all GT views, absent objects skipped.", ""]
+    lines = ["Acc / IoU / BIoU in percent.", ""]
     for variant in args.variants:
         loaded = {d: {} for d in datasets}
         for dataset, config in datasets.items():
@@ -70,18 +82,19 @@ def main(args):
             lines += [f"## {variant}", "", "No results.", ""]
             continue
         everything = {f"{d}/{s}": r for d, results in loaded.items() for s, r in results.items()}
-        about = describe({k: r for k, r in everything.items() if k not in replaced} or everything, variant)
+        regular = {k: r for k, r in everything.items() if k not in replaced} or everything
+        about = describe(regular, variant)
+        reference = {**OPTIONAL, **{k: v for k, v in stages(next(iter(regular.values())))["base"].items() if k not in PER_SCENE}}
         for k in sorted(set(replaced) & set(everything)):
-            base = stages(everything[k])["base"]
-            about += (f" **{k} was trained differently:** lambda_dist {base['lambda_dist']}, lambda_normal {base['lambda_normal']}, "
-                      f"densification until iteration {base['densify_until_iter']}.")
-        lines += [f"## {variant}", "", about, "", "| Dataset | Scene | Extracted (paper) | Extracted (strict) | Rendered (paper) | Rendered (strict) | PSNR | Gaussians |", "|---|---|---|---|---|---|---|---|"]
+            base = {**OPTIONAL, **stages(everything[k])["base"]}
+            changed = sorted(n for n in {*base, *reference} - PER_SCENE if base.get(n) != reference.get(n))
+            about += f" **{k} comes from {Path(replaced[k]).name}:** base " + (", ".join(f"{n} {base.get(n)}" for n in changed) or "with the same settings") + "."
+        lines += [f"## {variant}", "", about, "", "| Dataset | Scene | Extracted | Rendered | PSNR | Gaussians |", "|---|---|---|---|---|---|"]
         for dataset, config in datasets.items():
             results = loaded[dataset]
             if not results:
                 continue
-            table = {s: [[r["summary"][f][rule][m] for m in ("acc", "iou", "biou")] for f in ("extracted", "rendered") for rule in ("paper", "strict")]
-                     for s, r in results.items()}
+            table = {s: [scores(r, f) for f in ("extracted", "rendered")] for s, r in results.items()}
             if args.per_scene:
                 for s, r in results.items():
                     lines.append(f"| {NAMES[dataset]} | {s} | " + " | ".join(map(cell, table[s])) + f" | {r['psnr']:.2f} | {r['gaussians']:,} |")
@@ -92,7 +105,7 @@ def main(args):
             target = paper.get(variant, {}).get(dataset)
             if target and len(results) == len(config["scenes"]):
                 fmt = lambda v: " / ".join(f"{x:.1f}" for x in v) if v else "-"
-                lines.append(f"| {NAMES[dataset]} | paper | {fmt(target.get('extracted'))} | | {fmt(target.get('rendered'))} | | {target.get('psnr', '-')} | |")
+                lines.append(f"| {NAMES[dataset]} | paper | {fmt(target.get('extracted'))} | {fmt(target.get('rendered'))} | {target.get('psnr', '-')} | |")
         lines.append("")
     text = "\n".join(lines)
     print(text)

@@ -38,6 +38,7 @@ namespace BACKWARD
 		const float* dL_depths,
 		const int* pixel_labels,
 		const int* gaussian_labels,
+		float near_clip,
 		float * dL_dtransMat,
 		float3* dL_dmean2D,
 		float2* dL_dmean2D_abs,
