@@ -99,7 +99,7 @@ For the [Results](#results), run every scene of [configs/datasets.json](configs/
 
 ## Results
 
-BEA-GS, Acc / IoU / BIoU in percent, mean over the scenes of a dataset. *Extracted* scores an object's Gaussians rendered alone against the whole object; *Rendered* scores the object in the full scene against its visible pixels ([details](#evaluation-protocol)). One run per scene with the same settings for all scenes; for `room` (Mip-NeRF 360), one of four runs, chosen as [described below](#changes-to-the-setup-of-the-paper). LLFF uses the images [without lens distortion](#llff-without-lens-distortion). We do not remember whether the LLFF runs of the paper did, so the LLFF numbers may differ from the paper for this reason.
+BEA-GS, Acc / IoU / BIoU in percent, mean over the scenes of a dataset. *Extracted* scores an object's Gaussians rendered alone against the whole object; *Rendered* scores the object in the full scene against its visible pixels ([details](#evaluation-protocol)). One run per scene with the same settings for all scenes; for `room` (Mip-NeRF 360), one of four runs, chosen as [described below](#changes-to-the-setup-of-the-paper). LLFF uses the images [without lens distortion](#llff-without-lens-distortion). We do not remember whether the LLFF runs of the paper did, so the LLFF numbers may differ from the paper for this reason. Also, in three LLFF scenes (`fern`, `orchids`, `trex`) the image with ground truth is a training image, here as in the paper; we missed this when we wrote the paper.
 
 <table>
 <tr><th rowspan="2" align="left">Extracted</th><th colspan="3">Mip-NeRF 360</th><th colspan="3">LeRF</th><th colspan="3">LLFF</th><th colspan="3">3DOVS</th></tr>
@@ -147,7 +147,7 @@ Two families of metrics are computed for every object in every image that has gr
 Scores are averaged over all image and object pairs of a scene, then over scenes. If an object is absent from the ground truth of an image, its IoU and BIoU are 1 when nothing is predicted and 0 otherwise. Boundary IoU uses a band of 2 % of the image diagonal. This is the protocol of the paper.
 
 - **Held-out views:** every 8th image and every image whose name starts with `test`; for 3DOVS, the images with ground truth.
-- **LLFF:** the ground truth belongs to a training image in `fern`, `orchids` and `trex`, and to a held-out image in the other four scenes.
+- **LLFF:** each scene has ground truth for one image. In `fern`, `orchids` and `trex` it is a training image, in the other four scenes a held-out image.
 - **3DOVS:** the input masks do not list the objects in the same order as the ground truth. We matched them by hand; the matches are in [configs/id_maps.json](configs/id_maps.json).
 
 ## Implementation details
