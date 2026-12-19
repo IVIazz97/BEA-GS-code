@@ -146,7 +146,7 @@ Scores are averaged over all image and object pairs of a scene, then over scenes
 
 - **Held-out views:** every 8th image and every image whose name starts with `test`; for 3DOVS, the images with ground truth.
 - **LLFF:** the ground truth belongs to a training image in `fern`, `orchids` and `trex`, and to a held-out image in the other four scenes.
-- **3DOVS:** each ground-truth object is compared with the input-mask channel that [configs/id_maps.json](configs/id_maps.json) gives for it (see [Run one scene](#run-one-scene)). We built the maps from the overlap between input masks and ground truth, not from predictions.
+- **3DOVS:** each ground-truth object is compared with the input-mask channel that [configs/id_maps.json](configs/id_maps.json) gives for it (see [Run one scene](#run-one-scene)). That channel is the one whose mask overlaps the ground-truth object most.
 
 ## Implementation details
 
