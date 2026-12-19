@@ -2,23 +2,28 @@
 
 Generated with `scripts/aggregate.py`. Acc / IoU / BIoU in percent. The README explains the [evaluation protocol](../README.md#evaluation-protocol) and the [changes to the setup of the paper](../README.md#changes-to-the-setup-of-the-paper).
 
-All runs: seed 0, one run per scene, opacity decay 0.999 instead of opacity resets in the base, LLFF without lens distortion. `baseline` is the base model with labels from the input masks, before BEA-GS; `full` is the full method. The base of `room` (Mip-NeRF 360) is the one of seed 1, because the 2DGS training of this scene breaks with some seeds; see [below](#room-four-base-trainings).
+All runs: seed 0, one run per scene, opacity decay 0.999 instead of the opacity reset in the 2DGS training. `baseline` is 2DGS with labels voted from the input masks, before BEA-GS; `full` is BEA-GS. The tables under [All datasets](#all-datasets-llff-without-lens-distortion) use LLFF without lens distortion (**LLFF undist.** in the README); [LLFF with lens distortion](#llff-with-lens-distortion) has the original images (**LLFF** in the README). The 2DGS training of `room` (Mip-NeRF 360) is unstable, so its run is the one with seed 1, one of four runs, chosen as described [below](#room-four-base-trainings).
 
-Commands, with `$OUT` as output root and `$DATA_ROOT` holding LLFF without lens distortion (see the [README](../README.md#llff-without-lens-distortion)):
+Commands, with `$OUT` as output root, and `$DATA_ROOT` and `$MASK_ROOT` holding LLFF without lens distortion (see the [README](../README.md#llff-without-lens-distortion)):
 
 ```bash
+# every scene
 python scripts/reproduce.py --dataset <dataset> --scene <scene> --data_root $DATA_ROOT --mask_root $MASK_ROOT --output_root $OUT \
     --variants baseline full --opacity_decay 0.999 --seed 0
-# room: base with seed 1 in its own root (see below), then
-python scripts/aggregate.py --output_root $OUT --per_scene --variants baseline full --replace mipnerf360/room=$OUT_ROOM_SEED1
+# room (Mip-NeRF 360): seeds 0 to 3, each in its own root; keep the one with the lowest maximum of
+# train_loss_patches/dist_loss in TensorBoard (seed 1 here)
+python scripts/reproduce.py --dataset mipnerf360 --scene room --data_root $DATA_ROOT --mask_root $MASK_ROOT --output_root $OUT_ROOM/seed<s> \
+    --variants baseline full --opacity_decay 0.999 --seed <s>
+python scripts/aggregate.py --output_root $OUT --per_scene --variants baseline full --replace mipnerf360/room=$OUT_ROOM/seed1
+# LLFF with lens distortion: the first command for LLFF, with the original $DATA_ROOT and $MASK_ROOT and another output root
 ```
 
-The tables name commit `11301bf`, which is not in the public history: it was merged into `9d15551`. With these commands, `9d15551` and every later commit run the same code. Since `11301bf`, the near plane became a setting whose default, 0.2, is the value `11301bf` had fixed, and a second averaging rule, not reported in these tables, was removed.
+The tables name commit `11301bf`, which is not in the public history; its code is part of `9d15551`. With these commands, `9d15551` and every later commit compute the same as `11301bf`.
 
-## Main run
+## All datasets (LLFF without lens distortion)
 ### baseline
 
-Seed 0, signed densification gradients, opacity decay 0.999 instead of resets. Commits: base 11301bf, prepare 11301bf, evaluate 11301bf. **mipnerf360/room comes from improved_room_s1:** base seed 1.
+Seed 0, signed densification gradients, opacity decay 0.999 instead of resets. Commits: base 11301bf, prepare 11301bf, evaluate 11301bf. **Mip-NeRF 360 / room:** the run with seed 1, see [below](#room-four-base-trainings).
 
 | Dataset | Scene | Extracted | Rendered | PSNR | Gaussians |
 |---|---|---|---|---|---|
@@ -60,7 +65,7 @@ Seed 0, signed densification gradients, opacity decay 0.999 instead of resets. C
 
 ### full
 
-Seed 0, signed densification gradients, opacity decay 0.999 instead of resets. Commits: base 11301bf, prepare 11301bf, finetune 11301bf, evaluate 11301bf. **mipnerf360/room comes from improved_room_s1:** base seed 1.
+Seed 0, signed densification gradients, opacity decay 0.999 instead of resets. Commits: base 11301bf, prepare 11301bf, finetune 11301bf, evaluate 11301bf. **Mip-NeRF 360 / room:** the run with seed 1, see [below](#room-four-base-trainings).
 
 | Dataset | Scene | Extracted | Rendered | PSNR | Gaussians |
 |---|---|---|---|---|---|
@@ -102,16 +107,16 @@ Seed 0, signed densification gradients, opacity decay 0.999 instead of resets. C
 
 ## `room`: four base trainings
 
-The 2DGS training of `room` is unstable: in some runs the depth distortion loss jumps, and the base ends up with floaters and artefacts across the scene (test PSNR 8 to 10 dB lower). This happens before BEA-GS runs, and the unmodified public 2DGS code shows it too: run four times with the same settings (`lambda_dist = 100`, `lambda_normal = 0.05`), its base reached a test PSNR of 31.43, 22.16, 22.43 and 31.27 dB. Its runs differ because the GPU code is not deterministic. On such a base, the scores of `room` depend on where the floaters fall rather than on the segmentation: compare the broken seeds 0 and 3 below. We therefore trained the base of `room` with seeds 0 to 3 and used a run without the failure: the one with the lowest maximum of the distortion loss during training (`distort` in the progress bar), which is seed 1. This criterion uses no test image and was fixed before the runs. Seeds 0 and 3 broke. All four are below.
+The 2DGS training of `room` (Mip-NeRF 360) is unstable: in some runs the depth distortion loss jumps, and the base ends up with floaters and artefacts across the scene (test PSNR 8 to 10 dB lower). This happens before BEA-GS runs, and the unmodified public 2DGS code shows it too: run four times with the same settings (`lambda_dist = 100`, `lambda_normal = 0.05`), its base reached a test PSNR of 31.43, 22.16, 22.43 and 31.27 dB. Its runs differ because the GPU code is not deterministic. On such a base, the scores of `room` depend on where the floaters fall rather than on the segmentation: compare the broken seeds 0 and 3 below. We therefore trained `room` with seeds 0 to 3 and used the run with the lowest maximum of the distortion loss during training (`distort` in the progress bar, `train_loss_patches/dist_loss` in TensorBoard), which is seed 1. This rule uses no test image and was fixed before the runs. Seeds 0 and 3 broke.
 
-| Seed | Max. distortion loss | Base: PSNR | Base: extracted | Full: extracted | Full: rendered | Full: PSNR |
+| Seed | Max. distortion loss | 2DGS: PSNR | `baseline`: extracted | BEA-GS: extracted | BEA-GS: rendered | BEA-GS: PSNR |
 |---|---|---|---|---|---|---|
 | 0 | 1.43 | 23.15 | 99.4 / 77.9 / 73.1 | 99.9 / 97.4 / 95.9 | 100.0 / 98.3 / 94.8 | 23.00 |
 | **1 (used)** | **0.010** | **31.36** | **99.7 / 92.5 / 87.6** | **99.9 / 97.3 / 95.8** | **100.0 / 98.3 / 95.7** | **31.34** |
 | 2 | 0.028 | 31.35 | 99.6 / 90.0 / 84.8 | 99.9 / 97.4 / 95.9 | 100.0 / 98.3 / 95.2 | 31.57 |
 | 3 | 3.25 | 21.76 | 93.9 / 72.0 / 68.4 | 99.9 / 87.3 / 85.8 | 99.2 / 78.5 / 76.8 | 21.79 |
 
-Mip-NeRF 360 mean of the full method with the `room` base of each seed (extracted | rendered | PSNR):
+Mip-NeRF 360 mean of BEA-GS with the `room` run of each seed:
 
 | `room` seed | Extracted | Rendered | PSNR |
 |---|---|---|---|
@@ -123,7 +128,7 @@ Mip-NeRF 360 mean of the full method with the `room` base of each seed (extracte
 
 ## LLFF with lens distortion
 
-The same settings (opacity decay 0.999, seed 0) on the original LLFF images, which have lens distortion, to separate the two changes. The ground truth is then stretched to the image size, as in our original code. PSNR is measured on other test images than in the main run (original instead of resampled), so the two PSNR columns cannot be compared directly.
+The same settings on the original LLFF images, which have lens distortion, as in the paper: the **LLFF** column of the README. The ground truth is stretched to the size of these images. PSNR is measured on the same held-out views as above, but on the original instead of the warped images, so the two PSNR columns cannot be compared directly.
 
 ### baseline
 

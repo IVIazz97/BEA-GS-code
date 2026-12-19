@@ -28,7 +28,7 @@ pip install --no-build-isolation submodules/diff-surfel-rasterization submodules
 pytest tests          # needs a GPU for the rasterizer tests; they are skipped without one
 ```
 
-The rasterizer in `submodules/` is [diff-surfel-rasterization](https://github.com/hbb1/diff-surfel-rasterization) (commit `7bdbd51`) with an added boundary channel; the public version does not have it.
+The rasterizer in `submodules/` is [diff-surfel-rasterization](https://github.com/hbb1/diff-surfel-rasterization) (commit `7bdbd51`) with three additions: a boundary channel, optional absolute densification gradients, and a configurable near plane (default 0.2, the fixed value of the public version).
 
 ## Data
 
@@ -43,11 +43,11 @@ A mask file is `<image name without extension>.npy` with shape `(C, H, W)` and v
 
 Download the scenes of Mip-NeRF 360, LeRF, LLFF and 3DOVS from their authors. The input masks (made with SAM2) and the ground truth are in [masks_datasets.zip](https://drive.google.com/file/d/1OUYWViKhz6WwoV9lcTbOwNP-SKTcWzdo/view?usp=sharing) (3.2 GB); all results here use these masks. There is no script to create masks; any masks in the format above work.
 
-Resolutions, as in the paper: Mip-NeRF 360 downsampled by 4 (`images_4`), LeRF at its original resolution, LLFF and 3DOVS resized to 1600 pixels width. The last is the default of 2DGS for images wider than 1600 pixels, so no flag is needed.
+Resolutions, as in the paper: Mip-NeRF 360 downsampled by 4 (`images_4`), LeRF at its original resolution, LLFF and 3DOVS resized to a width of 1600 pixels. 2DGS does this by default for images wider than 1600 pixels, so no flag is needed.
 
 ### LLFF without lens distortion
 
-The COLMAP models of LLFF have SIMPLE_RADIAL cameras, while 2DGS renders with a pinhole camera. This script warps the images and the input masks of one scene to a pinhole camera:
+Needed only for the **LLFF undist.** results ([why](#changes-to-the-setup-of-the-paper)). The COLMAP models of LLFF have SIMPLE_RADIAL cameras, while 2DGS renders with a pinhole camera. This script warps the images and the input masks of one scene to a pinhole camera:
 
 ```bash
 python scripts/undistort_scene.py --source $DATA_ROOT/llff/fern --output $DATA_ROOT_UND/llff/fern \
@@ -55,7 +55,7 @@ python scripts/undistort_scene.py --source $DATA_ROOT/llff/fern --output $DATA_R
     --only_resize $(ls $MASK_ROOT/llff/gt_masks/fern | sed 's/.npy$//')
 ```
 
-Link or copy `gt_masks` and `gt_masks_extracted` unchanged into the new mask root; they were drawn on undistorted images. `--only_resize` names the image with ground truth, whose input mask is already undistorted. Use the new folders as `$DATA_ROOT` and `$MASK_ROOT` for LLFF.
+Link or copy `gt_masks` and `gt_masks_extracted` unchanged into the new mask root; they were drawn on undistorted images. `--only_resize` names the image with ground truth: its input mask was drawn on the undistorted image and stretched to the original size, so it is only resized back. Use the new folders as `$DATA_ROOT` and `$MASK_ROOT` for LLFF.
 
 ### Writable scenes
 
@@ -74,7 +74,7 @@ python evaluate.py --base_path $OUT/base --model $OUT/finetuned --output $OUT/me
 
 Pass both `--lambda` values: the 2DGS default for the distortion loss is 0. `--opacity_decay 0.999` replaces the opacity reset of 2DGS; without it, the base training is that of public 2DGS.
 
-These commands are for a Mip-NeRF 360 scene. 3DOVS needs two more arguments:
+These commands are for a Mip-NeRF 360 scene; for the other datasets, leave out `-i images_4`. 3DOVS needs two more arguments:
 
 - `train.py --test_list $MASK_ROOT/3dovs/gt_masks/<scene>`: in 3DOVS, the held-out views are the images with ground truth, not every 8th image.
 - `evaluate.py --id_map '<map>'`: in 3DOVS, the input masks do not list the objects in the same order as the ground truth, so the two have to be matched. [configs/id_maps.json](configs/id_maps.json) has the match of every scene; for `bed` it is `{"1": 1, "2": 4, "3": 2, "4": 3}`, i.e. ground-truth object 2 is object 4 of the input masks.
@@ -86,7 +86,7 @@ The output is `finetuned/point_cloud/iteration_3000/point_cloud.ply` and `finetu
 ## Reproduce the benchmark
 
 ```bash
-# one scene: the base with labels (baseline) and the full method
+# one scene: baseline (2DGS with labels voted from the input masks, without BEA-GS) and full (BEA-GS)
 python scripts/reproduce.py --dataset mipnerf360 --scene garden --data_root $DATA_ROOT --mask_root $MASK_ROOT \
     --output_root $OUTPUT_ROOT --variants baseline full --opacity_decay 0.999
 # table over all finished scenes, next to the paper values
@@ -95,9 +95,11 @@ python scripts/aggregate.py --output_root $OUTPUT_ROOT --variants baseline full 
 
 Finished stages are skipped. The script stops if a finished stage was made with other settings, so every configuration needs its own output root. Parallel runs on one machine need different `--port` values.
 
+For the [Results](#results), run every scene of [configs/datasets.json](configs/datasets.json) this way, and LLFF twice: with the original images and with the images [without lens distortion](#llff-without-lens-distortion), each in its own output root. For `room` (Mip-NeRF 360), run four seeds and keep the one chosen as described [below](#changes-to-the-setup-of-the-paper). [docs/results.md](docs/results.md) lists the commands.
+
 ## Results
 
-Full method, Acc / IoU / BIoU in percent, mean over the scenes of a dataset. One run per scene with the same settings for all scenes; for `room` (Mip-NeRF 360), one of four runs, chosen as [described below](#changes-to-the-setup-of-the-paper). **LLFF** uses the original images, **LLFF undist.** the images [without lens distortion](#llff-without-lens-distortion). The paper used the original images.
+BEA-GS, Acc / IoU / BIoU in percent, mean over the scenes of a dataset. *Extracted* scores an object's Gaussians rendered alone against the whole object; *Rendered* scores the object in the full scene against its visible pixels ([details](#evaluation-protocol)). One run per scene with the same settings for all scenes; for `room` (Mip-NeRF 360), one of four runs, chosen as [described below](#changes-to-the-setup-of-the-paper). **LLFF** uses the original images, **LLFF undist.** the images [without lens distortion](#llff-without-lens-distortion). The paper used the original images.
 
 <table>
 <tr><th rowspan="2" align="left">Extracted</th><th colspan="3">Mip-NeRF 360</th><th colspan="3">LeRF</th><th colspan="3">LLFF</th><th colspan="3">LLFF undist.</th><th colspan="3">3DOVS</th></tr>
@@ -113,31 +115,31 @@ Full method, Acc / IoU / BIoU in percent, mean over the scenes of a dataset. One
 <tr><td align="left">BEA-GS (this code)</td><td>99.2</td><td>91.9</td><td>86.0</td><td>99.8</td><td>91.8</td><td>88.6</td><td>98.5</td><td>92.3</td><td>80.8</td><td>99.0</td><td>95.1</td><td>85.7</td><td>99.8</td><td>94.6</td><td>89.1</td></tr>
 </table>
 
-PSNR (dB) on the held-out views, before → after BEA-GS:
+PSNR (dB) on the held-out views, of the 2DGS model before BEA-GS → after BEA-GS. **LLFF** is measured on the original images, **LLFF undist.** on the warped ones.
 
 | | Mip-NeRF 360 | LeRF | LLFF | LLFF undist. | 3DOVS |
 |---|---|---|---|---|---|
-| BEA-GS (this code) | 28.57 → 28.55 | 24.70 → 24.63 | 22.86 → 22.87 | 23.10 → 23.10 | 26.02 → 25.92 |
+| This code | 28.57 → 28.55 | 24.70 → 24.63 | 22.86 → 22.87 | 23.10 → 23.10 | 26.02 → 25.92 |
 
-[docs/results.md](docs/results.md) has the scores per scene, the base model with labels before BEA-GS, and the four trainings of `room`.
+[docs/results.md](docs/results.md) has the scores per scene, the scores before BEA-GS (2DGS with labels voted from the input masks), and the four 2DGS trainings of `room`.
 
 ## Changes to the setup of the paper
 
-The BEA-GS stage is the same as in the paper. The base 2DGS training differs in three points, and the LLFF data in one.
+The base 2DGS training differs from the paper in three points, and the LLFF data in one.
 
 **Base 2DGS training**
 
-1. **Opacity decay instead of opacity reset.** Public 2DGS resets the opacity of all Gaussians to 0.01 every 3,000 iterations while it densifies. Here, after every optimizer step until iteration 15,000, the opacity of every Gaussian that received an opacity gradient is multiplied by 0.999 (`--opacity_decay 0.999`, [beags/opacity.py](beags/opacity.py)). Gaussians with opacity below 0.05 are removed every 100 iterations, as in 2DGS. In a pilot on training images held out for validation, the decay raised the PSNR by 0.17 dB on four scenes and broke `room` in 2 of 4 runs (opacity reset: 1 of 4).
-2. **Signed densification gradients.** Densification uses the signed position gradients, as in public 2DGS; the last version of our original code used absolute gradients. We compared both by the test PSNR on Mip-NeRF 360, with one run per scene and the opacity reset of 2DGS: with absolute gradients, the 2DGS training of `kitchen` and `room` broke. `--absolute_densification` in `scripts/reproduce.py` switches to absolute gradients; it is not identical to our original implementation.
-3. **Four 2DGS runs for `room`.** On `room` (Mip-NeRF 360), the 2DGS training is unstable: in some runs the depth distortion loss suddenly jumps and the scene fills with floaters, and the test PSNR ends 8 to 10 dB lower. This happens in the 2DGS training, before BEA-GS starts, and the unmodified public 2DGS code does the same in 2 of 4 runs ([details](docs/results.md#room-four-base-trainings)). With floaters in the scene, the scores of `room` measure where the floaters fall rather than the segmentation: the full method loses about 10 IoU points on one broken run and almost nothing on another. So we trained `room` four times with different random seeds and kept the run with the lowest peak of the distortion loss during training. This rule uses no test image and was fixed before the runs. Two of the four runs broke. All four are in [docs/results.md](docs/results.md#room-four-base-trainings); every other scene is a single run.
+1. **Opacity decay instead of opacity reset.** Public 2DGS resets the opacity of all Gaussians to 0.01 every 3,000 iterations while it densifies. Here, after every optimizer step until iteration 15,000, the opacity of every Gaussian that received an opacity gradient is multiplied by 0.999 (`--opacity_decay 0.999`, [beags/opacity.py](beags/opacity.py)). Gaussians with opacity below 0.05 are removed every 100 iterations, as in 2DGS. In a pilot on four scenes, with training images held out for validation, the decay raised the PSNR by 0.17 dB. Some trainings of `room` broke with both the decay and the opacity reset (see point 3).
+2. **Signed densification gradients.** Densification uses the signed position gradients of public 2DGS; the last version of our code for the paper used absolute gradients. We compared both by the test PSNR on Mip-NeRF 360, with one run per scene and the opacity reset of 2DGS: absolute gradients broke the 2DGS training of `kitchen` and `room`. `--absolute_densification` in `scripts/reproduce.py` switches to absolute gradients, though not exactly as our code for the paper computed them.
+3. **Four 2DGS runs for `room`.** The 2DGS training of `room` (Mip-NeRF 360) is unstable: in some runs the depth distortion loss suddenly jumps and the scene fills with floaters (test PSNR 8 to 10 dB lower). This happens before BEA-GS starts, and the unmodified public 2DGS code does the same in 2 of 4 runs. With floaters in the scene, the scores of `room` measure where the floaters fall rather than the segmentation. We therefore trained `room` four times and kept the run with the lowest peak of the distortion loss during training, a rule that uses no test image and was fixed before the runs. Two of the four runs broke; all four are in [docs/results.md](docs/results.md#room-four-base-trainings).
 
 **LLFF data**
 
-4. **LLFF without lens distortion.** The LLFF ground truth was drawn on undistorted images: in all seven scenes, its size is that of the undistorted images made by COLMAP. The LLFF images have lens distortion, which 2DGS ignores. [scripts/undistort_scene.py](scripts/undistort_scene.py) warps the images (bicubic, JPEG quality 98) and the input masks (bilinear, threshold 0.5) to a pinhole camera with the same poses and focal length; the image size follows COLMAP's rule for undistorted images without empty borders. The images and the held-out views stay the same; only their pixels are warped. Training, evaluation and PSNR of the **LLFF undist.** column use the warped images. In the **LLFF** column, the ground truth is stretched to the size of the original images, as in our original code.
+4. **LLFF without lens distortion.** The LLFF ground truth was drawn on undistorted images: in all seven scenes, its size is that of the undistorted images made by COLMAP. The LLFF images have lens distortion, which 2DGS ignores. [scripts/undistort_scene.py](scripts/undistort_scene.py) warps the images (bicubic, JPEG quality 98) and the input masks (bilinear, threshold 0.5) to a pinhole camera with the same poses and focal length; the image size follows COLMAP's rule for undistorted images without empty borders. The images and the held-out views stay the same; only their pixels are warped. Training, evaluation and PSNR of the **LLFF undist.** column use the warped images. In the **LLFF** column, which uses the original images as in the paper, the ground truth is stretched to their size.
 
 ## Evaluation protocol
 
-Two families of metrics are computed for every object in every image that has extracted ground truth:
+Two families of metrics are computed for every object in every image that has ground truth of the whole object (`gt_masks_extracted`):
 
 - **Rendered:** the object's share of the pixel weight in the full scene, at a threshold of 0.5, against the visible object pixels.
 - **Extracted:** the object's Gaussians rendered alone, at an opacity threshold of 0.1, against the whole object.
@@ -146,7 +148,7 @@ Scores are averaged over all image and object pairs of a scene, then over scenes
 
 - **Held-out views:** every 8th image and every image whose name starts with `test`; for 3DOVS, the images with ground truth.
 - **LLFF:** the ground truth belongs to a training image in `fern`, `orchids` and `trex`, and to a held-out image in the other four scenes.
-- **3DOVS:** the input masks do not list the objects in the same order as the ground truth. We matched each ground-truth object to the input-mask object that overlaps it most; the matches are in [configs/id_maps.json](configs/id_maps.json).
+- **3DOVS:** the input masks do not list the objects in the same order as the ground truth. We matched them by hand; the matches are in [configs/id_maps.json](configs/id_maps.json).
 
 ## Implementation details
 
