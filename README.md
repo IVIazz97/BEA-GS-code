@@ -112,7 +112,6 @@ PSNR (dB) on the held-out views, before → after BEA-GS:
 
 | | Mip-NeRF 360 | LeRF | LLFF | LLFF undist. | 3DOVS |
 |---|---|---|---|---|---|
-| BEA-GS (paper) | 29.1 → 29.1 | 25.2 → 25.0 | 25.0 → 24.9 | – | 26.7 → 26.5 |
 | BEA-GS (this code) | 28.57 → 28.55 | 24.70 → 24.63 | 22.86 → 22.87 | 23.10 → 23.10 | 26.02 → 25.92 |
 
 [docs/results.md](docs/results.md) has the scores per scene, the base model with labels before BEA-GS, and the four trainings of `room`. The [earlier setup](docs/earlier_setup/results.md), with the base training of public 2DGS and the original LLFF images, has the ablation of Table 3 and a second seed.
