@@ -13,6 +13,8 @@ python scripts/reproduce.py --dataset <dataset> --scene <scene> --data_root $DAT
 python scripts/aggregate.py --output_root $OUT --per_scene --variants baseline full --replace mipnerf360/room=$OUT_ROOM_SEED1
 ```
 
+The tables name commit `11301bf`, which is not in the public history: it was merged into `9d15551`. With these commands, `9d15551` and every later commit run the same code. Since `11301bf`, the near plane became a setting whose default, 0.2, is the value `11301bf` had fixed, and a second averaging rule, not reported in these tables, was removed.
+
 ## Main run
 ### baseline
 
@@ -100,7 +102,7 @@ Seed 0, signed densification gradients, opacity decay 0.999 instead of resets. C
 
 ## `room`: four base trainings
 
-The 2DGS training of `room` is unstable: in some runs the depth distortion loss jumps, and the base ends up with floaters and artefacts across the scene (test PSNR 8 to 10 dB lower). This happens before BEA-GS runs, and the unmodified public 2DGS code shows it too (2 of 4 runs, see the [earlier setup](earlier_setup/results.md#stability-of-the-base-model-on-room-mip-nerf-360)). On such a base, the scores of `room` depend on where the floaters fall rather than on the segmentation: compare the broken seeds 0 and 3 below. We therefore trained the base of `room` with seeds 0 to 3 and used a run without the failure: the one with the lowest maximum of the distortion loss during training (`distort` in the progress bar), which is seed 1. This criterion uses no test image and was fixed before the runs. Seeds 0 and 3 broke. All four are below.
+The 2DGS training of `room` is unstable: in some runs the depth distortion loss jumps, and the base ends up with floaters and artefacts across the scene (test PSNR 8 to 10 dB lower). This happens before BEA-GS runs, and the unmodified public 2DGS code shows it too: run four times with the same settings (`lambda_dist = 100`, `lambda_normal = 0.05`), its base reached a test PSNR of 31.43, 22.16, 22.43 and 31.27 dB. Its runs differ because the GPU code is not deterministic. On such a base, the scores of `room` depend on where the floaters fall rather than on the segmentation: compare the broken seeds 0 and 3 below. We therefore trained the base of `room` with seeds 0 to 3 and used a run without the failure: the one with the lowest maximum of the distortion loss during training (`distort` in the progress bar), which is seed 1. This criterion uses no test image and was fixed before the runs. Seeds 0 and 3 broke. All four are below.
 
 | Seed | Max. distortion loss | Base: PSNR | Base: extracted | Full: extracted | Full: rendered | Full: PSNR |
 |---|---|---|---|---|---|---|
@@ -121,7 +123,7 @@ Mip-NeRF 360 mean of the full method with the `room` base of each seed (extracte
 
 ## LLFF with lens distortion
 
-The same settings (opacity decay 0.999, seed 0) on the original LLFF images, which have lens distortion, to separate the two changes. The ground truth is then stretched to the image size, as in the [earlier setup](earlier_setup/results.md). PSNR is measured on other test images than in the main run (original instead of resampled), so the two PSNR columns cannot be compared directly.
+The same settings (opacity decay 0.999, seed 0) on the original LLFF images, which have lens distortion, to separate the two changes. The ground truth is then stretched to the image size, as in our original code. PSNR is measured on other test images than in the main run (original instead of resampled), so the two PSNR columns cannot be compared directly.
 
 ### baseline
 

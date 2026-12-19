@@ -74,7 +74,12 @@ python evaluate.py --base_path $OUT/base --model $OUT/finetuned --output $OUT/me
 
 Pass both `--lambda` values: the 2DGS default for the distortion loss is 0. `--opacity_decay 0.999` replaces the opacity reset of 2DGS; without it, the base training is that of public 2DGS.
 
-For 3DOVS, use `scripts/reproduce.py` (next section): it also passes the held-out images (`--test_list` of `train.py`) and the object id map (`--id_map` of `evaluate.py`).
+These commands are for a Mip-NeRF 360 scene. 3DOVS needs two more arguments:
+
+- `train.py --test_list $MASK_ROOT/3dovs/gt_masks/<scene>`: in 3DOVS, the held-out views are the images with ground truth, not every 8th image.
+- `evaluate.py --id_map '<map>'`: in 3DOVS, the same object has a different channel in the ground truth and in the input masks. In `bed`, for example, ground-truth object 2 is channel 4 of the input masks. [configs/id_maps.json](configs/id_maps.json) gives, for every scene, the input-mask channel of each ground-truth object; for `bed` it is `{"1": 1, "2": 4, "3": 2, "4": 3}`.
+
+`scripts/reproduce.py` (next section) adds both.
 
 The output is `finetuned/point_cloud/iteration_3000/point_cloud.ply` and `finetuned/gaussian_labels.npy`, one label per Gaussian in the same order. Object `k` is the set of Gaussians with label `k`. `prepare.py` writes previews of the masks before and after reprojection to `prep/previews/`.
 
@@ -88,7 +93,7 @@ python scripts/reproduce.py --dataset mipnerf360 --scene garden --data_root $DAT
 python scripts/aggregate.py --output_root $OUTPUT_ROOT --variants baseline full --per_scene
 ```
 
-The ablation rows of Table 3 are the variants `no_occ`, `no_bound` and `no_reprojection`. Finished stages are skipped. The script stops if a finished stage was made with other settings, so every configuration needs its own output root. Parallel runs on one machine need different `--port` values.
+Finished stages are skipped. The script stops if a finished stage was made with other settings, so every configuration needs its own output root. Parallel runs on one machine need different `--port` values.
 
 ## Results
 
@@ -114,7 +119,7 @@ PSNR (dB) on the held-out views, before → after BEA-GS:
 |---|---|---|---|---|---|
 | BEA-GS (this code) | 28.57 → 28.55 | 24.70 → 24.63 | 22.86 → 22.87 | 23.10 → 23.10 | 26.02 → 25.92 |
 
-[docs/results.md](docs/results.md) has the scores per scene, the base model with labels before BEA-GS, and the four trainings of `room`. The [earlier setup](docs/earlier_setup/results.md), with the base training of public 2DGS and the original LLFF images, has the ablation of Table 3 and a second seed.
+[docs/results.md](docs/results.md) has the scores per scene, the base model with labels before BEA-GS, and the four trainings of `room`.
 
 ## Changes to the setup of the paper
 
@@ -123,8 +128,8 @@ The BEA-GS stage is the same as in the paper. The base 2DGS training differs in 
 **Base 2DGS training**
 
 1. **Opacity decay instead of opacity reset.** Public 2DGS resets the opacity of all Gaussians to 0.01 every 3,000 iterations while it densifies. Here, after every optimizer step until iteration 15,000, the opacity of every Gaussian that received an opacity gradient is multiplied by 0.999 (`--opacity_decay 0.999`, [beags/opacity.py](beags/opacity.py)). Gaussians with opacity below 0.05 are removed every 100 iterations, as in 2DGS. In a pilot on training images held out for validation, the decay raised the PSNR by 0.17 dB on four scenes and broke `room` in 2 of 4 runs (opacity reset: 1 of 4).
-2. **Signed densification gradients.** Densification uses the signed position gradients of public 2DGS. The last version of our original code used absolute gradients. We chose signed gradients by the test PSNR on Mip-NeRF 360 with one seed, where absolute gradients failed on `kitchen` and `room`. `--absolute_densification` in `scripts/reproduce.py` switches to absolute gradients; it is not an exact copy of our original implementation. The [earlier setup](docs/earlier_setup/results.md) has results with both.
-3. **Four 2DGS runs for `room`.** On `room` (Mip-NeRF 360), the 2DGS training is unstable: in some runs the depth distortion loss suddenly jumps and the scene fills with floaters, and the test PSNR ends 8 to 10 dB lower. This happens in the 2DGS training, before BEA-GS starts, and the unmodified public 2DGS code does the same in 2 of 4 runs ([earlier setup](docs/earlier_setup/results.md#stability-of-the-base-model-on-room-mip-nerf-360)). With floaters in the scene, the scores of `room` measure where the floaters fall rather than the segmentation: the full method loses about 10 IoU points on one broken run and almost nothing on another. So we trained `room` four times with different random seeds and kept the run with the lowest peak of the distortion loss during training. This rule uses no test image and was fixed before the runs. Two of the four runs broke. All four are in [docs/results.md](docs/results.md#room-four-base-trainings); every other scene is a single run.
+2. **Signed densification gradients.** Densification uses the signed position gradients, as in public 2DGS; the last version of our original code used absolute gradients. We compared both by the test PSNR on Mip-NeRF 360, with one run per scene and the opacity reset of 2DGS: with absolute gradients, the 2DGS training of `kitchen` and `room` broke. `--absolute_densification` in `scripts/reproduce.py` switches to absolute gradients; it is not identical to our original implementation.
+3. **Four 2DGS runs for `room`.** On `room` (Mip-NeRF 360), the 2DGS training is unstable: in some runs the depth distortion loss suddenly jumps and the scene fills with floaters, and the test PSNR ends 8 to 10 dB lower. This happens in the 2DGS training, before BEA-GS starts, and the unmodified public 2DGS code does the same in 2 of 4 runs ([details](docs/results.md#room-four-base-trainings)). With floaters in the scene, the scores of `room` measure where the floaters fall rather than the segmentation: the full method loses about 10 IoU points on one broken run and almost nothing on another. So we trained `room` four times with different random seeds and kept the run with the lowest peak of the distortion loss during training. This rule uses no test image and was fixed before the runs. Two of the four runs broke. All four are in [docs/results.md](docs/results.md#room-four-base-trainings); every other scene is a single run.
 
 **LLFF data**
 
@@ -141,7 +146,7 @@ Scores are averaged over all image and object pairs of a scene, then over scenes
 
 - **Held-out views:** every 8th image and every image whose name starts with `test`; for 3DOVS, the images with ground truth.
 - **LLFF:** the ground truth belongs to a training image in `fern`, `orchids` and `trex`, and to a held-out image in the other four scenes.
-- **3DOVS:** the object ids of the ground truth are a permutation of those of the input masks. [configs/id_maps.json](configs/id_maps.json) maps them; the maps come from the overlap between input masks and ground truth.
+- **3DOVS:** each ground-truth object is compared with the input-mask channel that [configs/id_maps.json](configs/id_maps.json) gives for it (see [Run one scene](#run-one-scene)). We built the maps from the overlap between input masks and ground truth, not from predictions.
 
 ## Implementation details
 
